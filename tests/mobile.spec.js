@@ -1,6 +1,8 @@
 import { test, expect, chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MISSING = "Amma hasn’t recorded this one yet";
 
@@ -715,6 +717,257 @@ test("mangoes, blocks, and the parent gate", async ({ page }) => {
   await expect(page.getByText("Recorded").first()).toBeVisible();
   await expect(page.getByText("Not yet").first()).toBeVisible();
   await expectLayout(page);
+});
+
+function productionSources() {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const skip = new Set(["node_modules", ".git", "tests"]);
+  const files = [];
+  function walk(dir) {
+    for (const name of fs.readdirSync(dir)) {
+      if (skip.has(name)) continue;
+      const full = path.join(dir, name);
+      if (fs.statSync(full).isDirectory()) walk(full);
+      else if (/\.(html|js|css|json|md)$/.test(name)) files.push(full);
+    }
+  }
+  walk(root);
+  return files;
+}
+
+function patternOrder(seen) {
+  const seq = [];
+  for (const list of seen) {
+    if (list.length > 1) return { ok: false, seq };
+    if (list.length === 1 && seq[seq.length - 1] !== list[0]) seq.push(list[0]);
+  }
+  return { ok: seq.join("") === "012", seq };
+}
+
+test("copy the pattern on a small phone", async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== "iphone-14", "one run covers 320 and 390");
+  test.setTimeout(90_000);
+  fs.mkdirSync("/opt/cursor/artifacts", { recursive: true });
+
+  for (const file of productionSources()) {
+    const text = fs.readFileSync(file, "utf8");
+    expect(text, file).not.toContain("speechSynthesis");
+    expect(text, file).not.toContain("getUserMedia");
+  }
+
+  const clip = "/tmp/samaya-pattern.mp3";
+  execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "3.6", "-q:a", "9", clip], { stdio: "ignore" });
+
+  const widths = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+  ];
+
+  function arm(context) {
+    return context.addInitScript(() => {
+      window.__speechCalls = 0;
+      window.__gumCalls = 0;
+      window.__handSounds = 0;
+      if (window.speechSynthesis) {
+        window.speechSynthesis.speak = () => { window.__speechCalls += 1; };
+        window.speechSynthesis.cancel = () => { window.__speechCalls += 1; };
+      }
+      if (navigator.mediaDevices) {
+        navigator.mediaDevices.getUserMedia = () => {
+          window.__gumCalls += 1;
+          return Promise.reject(new Error("no microphone"));
+        };
+      }
+      const play = HTMLAudioElement.prototype.play;
+      HTMLAudioElement.prototype.play = function () {
+        const source = this.querySelector("source");
+        const src = source ? source.src : this.src;
+        if (src.includes("-pattern")) window.__patternAudio = this;
+        return play.call(this);
+      };
+    });
+  }
+
+  for (const phone of widths) {
+    const browser = await chromium.launch();
+    const context = await browser.newContext({
+      viewport: phone,
+      deviceScaleFactor: 2,
+      hasTouch: true,
+      isMobile: true,
+      baseURL: "http://127.0.0.1:4173",
+    });
+    await arm(context);
+    const page = await context.newPage();
+    const errors = trackErrors(page);
+    try {
+      await page.goto("/?on=2026-11-16");
+      await openRhymes(page);
+      await page.getByRole("button", { name: "Play with the words" }).click();
+      const pill = page.getByRole("button", { name: "Clap & tap" });
+      await expect(pill).toBeVisible();
+      await expect(page.locator(".pad")).toHaveCount(0);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Copy the pattern" })).toHaveCount(0);
+      const words = await page.locator(".view").innerText();
+      expect(words).not.toMatch(/\bscore\b/i);
+      expect(words).not.toMatch(/\bpoints?\b/i);
+      expect(words).not.toMatch(/\btap count\b/i);
+      expect(words).not.toMatch(/\b\d+\s+taps?\b/i);
+      expect(words).not.toMatch(/\d+\s*\/\s*\d+/);
+      expect(words).not.toMatch(/[\u0C80-\u0CFF\u0900-\u097F]/);
+      await expect(page.locator(".score")).toHaveCount(0);
+      await expectLayout(page);
+
+      const packs = await page.evaluate(() => window.RHYMES.map((item) => ({
+        id: item.id,
+        pattern: item.pattern,
+      })));
+      expect(packs).toHaveLength(7);
+      for (const pack of packs) {
+        expect(pack.pattern, pack.id).toHaveLength(3);
+        for (const step of pack.pattern) expect(["clap", "pat", "tap"], pack.id).toContain(step);
+        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.m4a`, import.meta.url)), pack.id).toBe(false);
+        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.mp3`, import.meta.url)), pack.id).toBe(false);
+      }
+
+      await page.evaluate(() => {
+        window.__patternSeen = [];
+        const note = () => {
+          const row = document.querySelector(".hands");
+          if (!row) return;
+          const on = [...row.querySelectorAll(".pad.is-on")].map((el) => el.dataset.hand);
+          const last = window.__patternSeen[window.__patternSeen.length - 1];
+          if (last && last.join(",") === on.join(",")) return;
+          window.__patternSeen.push(on);
+        };
+        new MutationObserver(note).observe(document.body, {
+          attributes: true,
+          subtree: true,
+          attributeFilter: ["class"],
+          childList: true,
+        });
+      });
+      await pill.click();
+      const steps = page.locator(".pad");
+      await expect(steps).toHaveCount(3);
+      await expect(page.locator(".pad svg")).toHaveCount(0);
+      const aane = packs.find((pack) => pack.id === "aane-banthondu-aane");
+      const labels = await steps.evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("aria-label") || "").toLowerCase()));
+      expect(labels).toEqual(aane.pattern);
+      const visible = await steps.evaluateAll((nodes) => nodes.map((node) => node.innerText.trim()));
+      expect(visible).toEqual(["", "", ""]);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+      const art = await steps.evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return { w: box.width, h: box.height };
+      }));
+      for (const box of art) {
+        expect(box.w).toBeGreaterThanOrEqual(94);
+        expect(box.w).toBeLessThanOrEqual(112);
+        expect(Math.abs(box.w - box.h)).toBeLessThan(2);
+      }
+      const handsText = await page.locator(".view").innerText();
+      expect(handsText).not.toMatch(/\bscore\b|\bpoints?\b|\btap count\b|\d+\s*\/\s*\d+/i);
+      expect(handsText).not.toMatch(/[\u0C80-\u0CFF\u0900-\u097F]/);
+      await expect(steps.nth(0)).toHaveClass(/is-on/);
+      await expect(steps.nth(0)).toHaveClass(/pad-clap/);
+      const paint = await steps.evaluateAll((nodes) => nodes.map((node) => ({
+        on: node.classList.contains("is-on"),
+        kind: [...node.classList].find((name) => name.startsWith("pad-")),
+      })));
+      expect(paint.filter((item) => item.on)).toEqual([{ on: true, kind: "pad-clap" }]);
+      await expect(steps.nth(0).locator(".pad-ring")).toHaveClass(/is-ripple/);
+      await expect.poll(async () => patternOrder(await page.evaluate(() => window.__patternSeen)).ok).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.__handSounds)).toBeGreaterThanOrEqual(3);
+      await expect.poll(() => page.locator(".pad.is-on").count()).toBe(0);
+      await expectLayout(page);
+
+      const beforeTap = await page.evaluate(() => window.__handSounds);
+      await steps.nth(1).click({ timeout: 8000 });
+      await expect(steps.nth(1).locator(".pad-ring")).toHaveClass(/is-ripple/);
+      await expect.poll(() => page.evaluate(() => window.__handSounds)).toBeGreaterThan(beforeTap);
+      expect(await page.evaluate(() => window.__speechCalls)).toBe(0);
+      expect(await page.evaluate(() => window.__gumCalls)).toBe(0);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+
+      if (phone.width === 390) {
+        await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+        await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+        await page.getByRole("button", { name: "Tarakka", exact: true }).click();
+        await page.getByRole("button", { name: "This week’s rhyme" }).click();
+        await page.getByRole("button", { name: "Play with the words" }).click();
+        await page.getByRole("button", { name: "Clap & tap" }).click();
+        const shown = page.locator(".pad");
+        await expect(shown).toHaveCount(3);
+        await expect(shown.nth(0)).toHaveClass(/is-on/);
+        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-active-390.png" });
+        await expect.poll(() => page.locator(".pad.is-on").count()).toBe(0);
+        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-clean-390.png" });
+      }
+
+      await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+      await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+      await page.getByRole("button", { name: "Karadi", exact: true }).click();
+      await page.getByRole("button", { name: "This week’s rhyme" }).click();
+      await page.getByRole("button", { name: "Play with the words" }).click();
+      await page.getByRole("button", { name: "Clap & tap" }).click();
+      const karadi = packs.find((pack) => pack.id === "karadi-bettakke-hoyithu");
+      const karadiLabels = await page.locator(".pad").evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("aria-label") || "").toLowerCase()));
+      expect(karadiLabels).toEqual(karadi.pattern);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+
+      await page.goto("/?on=2026-11-16");
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await page.locator("[data-hold='gate']").dispatchEvent("pointerdown");
+      await expect(page.getByRole("heading", { name: "Hold to open" })).toBeVisible();
+      await page.locator("[data-hold='parent']").dispatchEvent("pointerdown");
+      await expect(page.getByRole("heading", { name: "Parent corner" })).toBeVisible();
+      await expect(page.locator("[data-pattern-clip='aane-banthondu-aane-pattern']")).toHaveText("Not yet");
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+
+    const heard = await chromium.launch();
+    const heardContext = await heard.newContext({
+      viewport: phone,
+      deviceScaleFactor: 2,
+      hasTouch: true,
+      isMobile: true,
+      baseURL: "http://127.0.0.1:4173",
+    });
+    await arm(heardContext);
+    await heardContext.route("**/audio/*-pattern.*", async (route) => {
+      const url = route.request().url();
+      if (url.includes("-pattern.mp3")) {
+        await route.fulfill({ status: 200, contentType: "audio/mpeg", body: fs.readFileSync(clip) });
+        return;
+      }
+      await route.fulfill({ status: 404, body: "missing" });
+    });
+    const heardPage = await heardContext.newPage();
+    try {
+      await heardPage.goto("/?on=2026-11-16");
+      await openRhymes(heardPage);
+      await heardPage.getByRole("button", { name: "Play with the words" }).click();
+      const probed = heardPage.waitForResponse((res) => res.url().includes("aane-banthondu-aane-pattern.mp3") && res.ok());
+      await heardPage.getByRole("button", { name: "Clap & tap" }).click();
+      await probed;
+      await expect(heardPage.getByText(MISSING)).toHaveCount(0);
+      await expect.poll(() => heardPage.evaluate(() => {
+        const audio = window.__patternAudio;
+        return audio ? audio.currentTime : 0;
+      })).toBeGreaterThan(0);
+      await expect.poll(() => heardPage.evaluate(() => window.__handSounds)).toBeGreaterThanOrEqual(3);
+      expect(await heardPage.evaluate(() => window.__speechCalls)).toBe(0);
+      expect(await heardPage.evaluate(() => window.__gumCalls)).toBe(0);
+    } finally {
+      await heard.close();
+    }
+  }
 });
 
 test("a short tap does not open the parent corner", async ({ page }) => {

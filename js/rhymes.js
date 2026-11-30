@@ -3,7 +3,9 @@
    Do not edit a line to make it fit the screen.
    Optional audioChunks (seconds), one entry per sing-along part:
    audioChunks: [{ start: 0, end: 8.2, pauseAt: 5.1 }]
-   With no audioChunks, Sing with me plays and pauses the whole recording. */
+   With no audioChunks, Sing with me plays and pauses the whole recording.
+   Optional pattern: three of "clap", "pat", "tap" for Copy the pattern.
+   Amma’s clip for that card is audio/<id>-pattern.m4a. */
 (function () {
   const t = (text) => ({ text });
   const b = (blank) => ({ blank });
@@ -23,6 +25,7 @@
       image: "images/aane.webp",
       alt: "Aane bringing coconut and jaggery",
       gesture: "Swing a trunk on every “aane”, then share and run.",
+      pattern: ["clap", "clap", "pat"],
       storyNote: "Four steps in this picture",
       chunks: [
         [
@@ -81,6 +84,7 @@
       image: "images/nayimari.webp",
       alt: "Ziggy, the family’s black Lab, waiting with his snack bowl",
       gesture: "Ziggy bounces and wags on his turn",
+      pattern: ["pat", "pat", "clap"],
       storyNote: "Four steps in this picture",
       chunks: [
         [
@@ -150,6 +154,7 @@
       image: "images/baalele.webp",
       alt: "A meal of rice, saaru, and palya on a banana leaf",
       gesture: "Spread the leaf, serve the meal, then fold it up.",
+      pattern: ["tap", "pat", "clap"],
       storyNote: "Five steps in this meal",
       chunks: [
         [
@@ -222,6 +227,7 @@
       image: "images/karadi.webp",
       alt: "A bear feeding two cubs jackfruit and honey",
       gesture: "Stomp up the hill, peek over, then pat a full tummy.",
+      pattern: ["pat", "tap", "pat"],
       storyNote: "Four steps in this picture",
       chunks: [
         [
@@ -293,6 +299,7 @@
       image: "images/chandamama.webp",
       alt: "The moon at the window, with a plate of sugar sticks",
       gesture: "Point to the sky and pat the floor on “baa”.",
+      pattern: ["tap", "clap", "pat"],
       storyNote: "Four steps in this picture",
       chunks: [
         [
@@ -389,6 +396,7 @@
       image: "images/tarakka.webp",
       alt: "A little water-pot with a flower garland and a lamp",
       gesture: "Pass a little cup on every “Taare bindigeya”.",
+      pattern: ["clap", "pat", "tap"],
       storyNote: "Four steps in this picture",
       chunks: [
         [
@@ -458,6 +466,7 @@
       image: "images/achchachchu-belladachchu.webp",
       alt: "A sampangi tree with black crows, and a small farmer by a paddy field",
       gesture: "Point up at the tree, then answer each Yaava.",
+      pattern: ["tap", "tap", "clap"],
       storyNote: "Four steps in this picture",
       chunks: [
         [
