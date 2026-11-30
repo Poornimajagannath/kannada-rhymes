@@ -1,28 +1,15 @@
 (function () {
   const MISSING = "Amma hasn’t recorded this one yet";
   const KEY = "samaya-kannada-rhymes";
+  const ZONE = "America/Los_Angeles";
+  const EPOCH = "2026-11-15";
+  const MANGOES = "https://poornimajagannath.github.io/anes-mangoes/";
+  const BLOCKS = "https://poornimajagannath.github.io/blocks-for-samaya/";
+  const SHIPPED = new Set([
+    "aane-banthondu-aane",
+    "ondu-eradu-baalele-haradu",
+  ]);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  const NUMBERS = [null,
-    { kn: "Ondu", en: "one" },
-    { kn: "Eradu", en: "two" },
-    { kn: "Mooru", en: "three" },
-  ];
-
-  const FRIENDS = [
-    { id: "ane", name: "Ane", what: "Mangoes", fruit: "mango", idle: "images/friends/ane-idle.webp", cheer: "images/friends/ane-cheer.webp", pose: "images/friends/ane-sad.webp", win: "images/friends/ane-win.webp", line: "Ane’s mangoes are up in the tree. Let’s count them into her basket!", winLine: "Five mangoes!" },
-    { id: "myna", name: "Myna", what: "Apples", fruit: "apple", idle: "images/friends/myna-idle.webp", cheer: "images/friends/myna-cheer.webp", pose: "images/friends/myna-idle.webp", win: "images/friends/myna-cheer.webp", line: "Myna’s apples are up in the tree. Let’s count them into her basket!", winLine: "Five apples!" },
-    { id: "kapi", name: "Kapi", what: "Bananas", fruit: "banana", idle: "images/friends/kapi-idle.webp", cheer: "images/friends/kapi-cheer.webp", pose: "images/friends/kapi-idle.webp", win: "images/friends/kapi-cheer.webp", line: "Kapi’s bananas are up in the tree. Let’s count them into her basket!", winLine: "Five bananas!" },
-    { id: "ziggy", name: "Ziggy", what: "Balls", fruit: "ball", idle: "images/friends/ziggy-idle.webp", cheer: "images/friends/ziggy-cheer.webp", pose: "images/friends/ziggy-stand.webp", win: "images/friends/ziggy-cheer.webp", line: "Ziggy’s balls are in the yard. Let’s count them into the basket!", winLine: "Five balls!" },
-  ];
-
-  const SPOTS = [
-    { id: 1, left: "64%", top: "20%" },
-    { id: 2, left: "80%", top: "17%" },
-    { id: 3, left: "72%", top: "29%" },
-    { id: 4, left: "86%", top: "31%" },
-    { id: 5, left: "76%", top: "40%" },
-  ];
 
   const BACK = {
     week: "home",
@@ -30,12 +17,6 @@
     all: "week",
     gate: "home",
     parent: "home",
-    mango: "home",
-    pick: "mango",
-    count: "pick",
-    win: "home",
-    blocks: "home",
-    together: "blocks",
   };
 
   const state = {
@@ -48,10 +29,6 @@
     atBlank: false,
     clap: null,
     family: null,
-    friend: "ane",
-    found: [],
-    blocks: 1,
-    joined: false,
     nav: false,
   };
 
@@ -62,12 +39,12 @@
   let loadedUrl = "";
   let holdingEl = null;
   let holdTimer = 0;
+  let playToken = 0;
 
   const app = document.getElementById("app");
   const views = document.getElementById("views");
 
   const iconBack = `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const iconNext = `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const iconPlay = `<svg class="icon-play" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M8 5.5v13l11-6.5L8 5.5z" fill="currentColor"/></svg>`;
   const iconPause = `<svg class="icon-pause" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.2" fill="currentColor"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2" fill="currentColor"/></svg>`;
   const iconNote = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 17.5a2.5 2.5 0 1 1-2-2.45V6.8l10-2v8.2a2.5 2.5 0 1 1-2-2.45V7.2l-6 1.2v9.1z" fill="currentColor"/></svg>`;
@@ -80,19 +57,62 @@
     return (window.WHOLE || []).find((item) => item.id === id) || { lines: [] };
   }
 
-  function friend() {
-    return FRIENDS.find((item) => item.id === state.friend) || FRIENDS[0];
+  function dayUtc(raw) {
+    const match = raw && /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    if (!match) return null;
+    const y = Number(match[1]);
+    const m = Number(match[2]);
+    const d = Number(match[3]);
+    const utc = Date.UTC(y, m - 1, d);
+    const check = new Date(utc);
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
+    return utc;
+  }
+
+  function laDayString() {
+    const override = new URLSearchParams(location.search).get("on");
+    if (dayUtc(override) != null) return override;
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const value = (type) => parts.find((part) => part.type === type).value;
+    return `${value("year")}-${value("month")}-${value("day")}`;
+  }
+
+  function weekStart(dateStr) {
+    const utc = dayUtc(dateStr);
+    const weekday = new Date(utc).getUTCDay();
+    return new Date(utc - weekday * 86400000).toISOString().slice(0, 10);
+  }
+
+  function scheduledRhyme() {
+    const weeks = Math.round((dayUtc(weekStart(laDayString())) - dayUtc(EPOCH)) / (7 * 86400000));
+    const count = window.RHYMES.length;
+    const index = ((weeks % count) + count) % count;
+    return window.RHYMES[index];
   }
 
   function load() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (saved && window.RHYMES.some((item) => item.id === saved.rhymeId)) state.rhymeId = saved.rhymeId;
-    } catch (err) { /* keep this week’s default */ }
+    const week = weekStart(laDayString());
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (err) { saved = null; }
+    const valid = saved && window.RHYMES.some((item) => item.id === saved.rhymeId);
+    if (valid && (saved.week === week || saved.week == null)) {
+      state.rhymeId = saved.rhymeId;
+      if (saved.week !== week) save();
+    } else {
+      state.rhymeId = scheduledRhyme().id;
+    }
   }
 
   function save() {
-    localStorage.setItem(KEY, JSON.stringify({ rhymeId: state.rhymeId }));
+    localStorage.setItem(KEY, JSON.stringify({
+      rhymeId: state.rhymeId,
+      week: weekStart(laDayString()),
+    }));
   }
 
   function escapeHtml(value) {
@@ -104,7 +124,8 @@
   }
 
   function knownAudio(id) {
-    return Object.prototype.hasOwnProperty.call(audioCache, id) ? audioCache[id] : undefined;
+    if (Object.prototype.hasOwnProperty.call(audioCache, id)) return audioCache[id];
+    return SHIPPED.has(id) ? true : null;
   }
 
   async function findAudio(id) {
@@ -141,7 +162,11 @@
   }
 
   function stopAudio() {
+    playToken += 1;
     audio.pause();
+    document.querySelectorAll("audio").forEach((node) => {
+      if (node !== audio) node.pause();
+    });
     tickOn = false;
     state.playing = false;
     state.chunkPlay = false;
@@ -183,13 +208,6 @@
     return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="${id}" cx="36%" cy="32%" r="70%"><stop offset="0%" stop-color="#9ad7ff"/><stop offset="45%" stop-color="#3b8fd4"/><stop offset="100%" stop-color="#1a4d86"/></radialGradient></defs><circle cx="50" cy="50" r="47" fill="url(#${id})"/><path d="M18 48c10-8 18-6 28-2 8 4 14-2 22-8 6 8 4 16-2 22-8 8-20 10-32 4-8-4-14-8-16-16z" fill="#3fae6a"/><path d="M60 30c8 2 16 8 14 16-6 2-10-2-14-8z" fill="#2f8a52"/></svg>`;
   }
 
-  function fruitSvg(kind) {
-    if (kind === "apple") return `<svg viewBox="0 0 80 88" aria-hidden="true"><circle cx="40" cy="52" r="26" fill="#d23b2a"/><ellipse cx="30" cy="42" rx="8" ry="5" fill="#f4a090" opacity=".8"/><path d="M40 26c6-8 14-8 12 0" fill="#0f7a43"/><path d="M40 28c1-10 8-14 12-10" fill="none" stroke="#6b3a1e" stroke-width="3" stroke-linecap="round"/></svg>`;
-    if (kind === "banana") return `<svg viewBox="0 0 80 88" aria-hidden="true"><path d="M20 28c10 18 16 34 30 40 12 4 20-4 16-12-8 6-18 2-24-8-8-14-14-28-20-36-2-4-6 0-2 16z" fill="#f2c14e"/><path d="M22 24c8-8 12-4 6 4" fill="#0f7a43"/></svg>`;
-    if (kind === "ball") return `<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="28" fill="#e8871a"/><path d="M14 40h52M40 12c10 12 10 44 0 56M40 12c-10 12-10 44 0 56" fill="none" stroke="#3a1208" stroke-width="2.4"/></svg>`;
-    return `<svg viewBox="0 0 80 88" aria-hidden="true"><path d="M44 18c18 6 30 24 26 42-4 20-22 30-38 26C14 82 8 62 14 44 20 28 30 16 44 18z" fill="#f0a020"/><path d="M28 40c8-10 20-14 30-10-4 8-12 12-22 14-4 0-8-2-8-4z" fill="#f7c14a"/><path d="M48 10c10-2 16 6 12 14-8 2-14 0-18-6-2-4 0-8 6-8z" fill="#0f7a43"/><path d="M54 8c1-6 8-10 12-6" fill="none" stroke="#6b3a1e" stroke-width="3" stroke-linecap="round"/></svg>`;
-  }
-
   function renderHome(_item, enter) {
     return `<section class="view${enter}"><div class="stage">
       <header class="home-title">
@@ -199,20 +217,20 @@
       </header>
       <div class="doors">
         <button class="door" type="button" data-go="week">
-          <img class="door-photo" src="images/aane.jpg" alt="">
+          <img class="door-photo" src="images/aane.webp" alt="">
           <span class="door-wash"></span>
           <span class="door-label">Rhymes</span>
         </button>
-        <button class="door" type="button" data-go="mango">
+        <a class="door" href="${MANGOES}">
           <img class="door-yard" src="images/friends/bg-backyard.webp" alt="">
           <img class="door-pal" src="images/friends/ane-cheer.webp" alt="">
           <span class="door-wash door-wash-green"></span>
           <span class="door-label">Mangoes</span>
-        </button>
-        <button class="door" type="button" data-go="blocks" data-reset="1">
+        </a>
+        <a class="door" href="${BLOCKS}">
           <span class="door-sky">${stars(true)}<span class="planet">${earth("door-earth")}</span></span>
           <span class="door-label">Blocks</span>
-        </button>
+        </a>
       </div>
       <button class="hold" type="button" data-hold="gate" aria-label="Hold for Amma">
         <svg width="44" height="44" viewBox="0 0 36 36" aria-hidden="true">
@@ -337,8 +355,8 @@
         <p class="kicker">Her apps</p>
         <div class="apps">
           <p><strong>Rhymes.</strong> One song a week, words in English letters, some in Amma’s voice.</p>
-          <p><strong>Mangoes.</strong> Tap five things into a basket with Ane, Myna, Kapi, or Ziggy.</p>
-          <p><strong>Blocks.</strong> A quiet space count, with Kannada numbers. Not a backyard game.</p>
+          <p><strong>Mangoes.</strong> Opens Ane’s Mangoes, on its own page. Tap five things into a basket with Ane, Myna, Kapi, or Ziggy.</p>
+          <p><strong>Blocks.</strong> Opens Blocks for Samaya, on its own page. A quiet space count, with Kannada numbers.</p>
           <p><strong>Shlokas.</strong> Lives on its own page. Gajaananam is waiting for a recording.</p>
         </div>
       </section>
@@ -407,121 +425,6 @@
     </div></section>`;
   }
 
-  function renderMango(_item, enter) {
-    const who = friend();
-    return `<section class="view scene${enter}">
-      <img class="scene-bg" src="images/friends/bg-backyard.webp" alt="">
-      <div class="scene-ui">
-        ${backButton("Home")}
-        <div style="flex:1"></div>
-        <img class="pal bob" src="${who.pose}" alt="">
-        <p class="bubble">${escapeHtml(who.line)}</p>
-        <div class="stack"><button class="btn btn-mango" type="button" data-go="pick">Let’s count!</button></div>
-      </div>
-    </section>`;
-  }
-
-  function renderPick(_item, enter) {
-    const cards = FRIENDS.map((who) => `<button class="friend" type="button" data-friend="${who.id}"><img src="${who.idle}" alt=""><strong>${who.name}</strong><span>${who.what}</span></button>`).join("");
-    return `<section class="view scene${enter}">
-      <img class="scene-bg" src="images/friends/bg-backyard.webp" alt="">
-      <div class="scene-ui">
-        ${backButton("Story")}
-        <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px">
-          <p class="bubble">Who are we counting with?</p>
-          <div class="friend-grid">${cards}</div>
-        </div>
-      </div>
-    </section>`;
-  }
-
-  function renderCount(_item, enter) {
-    const who = friend();
-    const left = SPOTS.filter((spot) => !state.found.includes(spot.id));
-    const fruits = left.map((spot) => `<button class="fruit" type="button" data-fruit="${spot.id}" aria-label="${who.what.slice(0, -1)}" style="left:${spot.left};top:${spot.top}">${fruitSvg(who.fruit)}</button>`).join("");
-    const picked = state.found.map((id, index) => `<span class="basket-fruit" style="left:${18 + index * 14}%">${fruitSvg(who.fruit)}</span>`).join("");
-    return `<section class="view scene${enter}">
-      <img class="scene-bg" src="images/friends/bg-backyard.webp" alt="">
-      <div class="scene-ui">
-        <div class="scene-head">
-          ${backButton("Pick a friend")}
-          <p class="score"><span class="score-fruit">${fruitSvg(who.fruit)}</span>${state.found.length}/5</p>
-        </div>
-      </div>
-      ${fruits}
-      <img class="cast bob" src="${who.idle}" alt="">
-      <div class="basket-wrap">
-        ${picked}
-        <svg viewBox="0 0 320 140" aria-hidden="true"><path d="M70 28c40-20 140-20 180 0" fill="none" stroke="#8a4e1c" stroke-width="10" stroke-linecap="round"/><path d="M40 48h240l-16 72c-4 14-16 20-36 20H92c-20 0-32-6-36-20L40 48z" fill="#c47a32"/><path d="M54 64h212" stroke="#f2c14e" stroke-width="5" stroke-linecap="round" opacity=".7"/></svg>
-      </div>
-    </section>`;
-  }
-
-  function renderWin(_item, enter) {
-    const who = friend();
-    return `<section class="view scene${enter}">
-      <img class="scene-bg" src="images/friends/bg-backyard.webp" alt="">
-      <div class="scene-ui">
-        <div class="scene-head">${backButton("Home")}<p class="score">5/5</p></div>
-        <div style="flex:1"></div>
-        <img class="pal bob" src="${who.win}" alt="">
-        <p class="bubble">${escapeHtml(who.winLine)}</p>
-        <div class="stack">
-          <button class="btn btn-mango" type="button" data-go="count">Play again</button>
-          <button class="btn btn-cream" type="button" data-go="pick">Another friend</button>
-        </div>
-      </div>
-    </section>`;
-  }
-
-  function planet(name, fill) {
-    return `<svg width="100" height="100" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="${fill}"/></svg>`;
-  }
-
-  function renderBlocks(_item, enter) {
-    const word = NUMBERS[state.blocks] || NUMBERS[1];
-    const built = [
-      { name: "Mercury", node: planet("Mercury", "#c5ccd6"), show: state.blocks >= 1 },
-      { name: "Venus", node: planet("Venus", "#e0a15a"), show: state.blocks >= 2 },
-      { name: "Earth", node: earth("block-earth"), show: state.blocks >= 3 },
-    ].filter((item) => item.show);
-    const planets = built.slice().reverse().map((item) => `<div><div style="width:${item.name === "Earth" ? 112 : item.name === "Venus" ? 100 : 88}px;margin:0 auto">${item.node}</div><p class="planet-label">${item.name}</p></div>`).join("");
-    const add = state.blocks < 3 ? `<button class="add" type="button" data-add aria-label="Add one">+</button>` : "";
-    return `<section class="view night${enter}"><div class="stage" style="background:transparent">
-      ${stars()}
-      <div class="night-head">
-        ${backButton("Home")}
-        <div><p class="count-num">${state.blocks}</p><p class="count-word">${word.kn}</p><p class="count-en">${word.en}</p></div>
-        <button class="sq" type="button" data-go="together" aria-label="Next">${iconNext}</button>
-      </div>
-      <div class="stack-planets">${add}${planets}</div>
-      <p class="build">Build 3.</p>
-    </div></section>`;
-  }
-
-  function star(size) {
-    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 6l7.2 16.4L57 25.2 42.6 36.2 47 54 32 44.8 17 54l4.4-17.8L7 25.2l17.8-2.8L32 6z" fill="#f2c14e"/></svg>`;
-  }
-
-  function renderTogether(_item, enter) {
-    const group = (count) => `<div class="star-row">${Array.from({ length: count }, () => star(64)).join("")}</div>`;
-    const body = state.joined
-      ? `<div><div class="star-row">${Array.from({ length: 5 }, (_, i) => star(i === 2 ? 84 : 64)).join("")}</div><p class="made">3 and 2 make 5</p></div>`
-      : `<div class="star-row">${group(3)}<p class="join-word">and</p>${group(2)}</div>`;
-    const foot = state.joined
-      ? `<p class="build">Five together.</p>`
-      : `<p class="build">Tap to join.</p><button class="btn btn-gold" type="button" data-join>Join</button>`;
-    return `<section class="view night${enter}"><div class="stage" style="background:transparent">
-      <div class="night-head" style="grid-template-columns:64px 1fr 64px">
-        ${backButton("Blocks")}
-        <h1 style="text-align:center;font-size:var(--display)">Together</h1>
-        <span></span>
-      </div>
-      <div class="stack-planets" style="justify-content:center">${body}</div>
-      ${foot}
-    </div></section>`;
-  }
-
   const screens = {
     home: renderHome,
     week: renderWeek,
@@ -532,21 +435,15 @@
     lines: renderLines,
     words: renderWords,
     story: renderStory,
-    mango: renderMango,
-    pick: renderPick,
-    count: renderCount,
-    win: renderWin,
-    blocks: renderBlocks,
-    together: renderTogether,
   };
+
 
   function render() {
     const item = rhyme();
     const enter = state.nav && !reduce ? " is-enter" : "";
     app.dataset.screen = state.screen;
     const theme = document.querySelector('meta[name="theme-color"]');
-    const night = state.screen === "blocks" || state.screen === "together";
-    if (theme) theme.setAttribute("content", night ? "#071E36" : "#FFD15C");
+    if (theme) theme.setAttribute("content", "#FFD15C");
     views.innerHTML = (screens[state.screen] || renderHome)(item, enter);
     if (state.nav) views.scrollTop = 0;
     paintRecorded();
@@ -555,9 +452,6 @@
   function go(screen, opts = {}) {
     if (!opts.keepAudio) stopAudio();
     if (opts.from) state.from = opts.from;
-    if (screen === "count" && state.screen !== "count") state.found = [];
-    if (screen === "together" && state.screen !== "together") state.joined = false;
-    if (screen === "blocks" && opts.reset) state.blocks = 1;
     state.screen = screen;
     state.nav = !opts.quiet;
     render();
@@ -620,8 +514,9 @@
 
   async function toggleAudio(from) {
     const item = rhyme();
-    const known = knownAudio(item.id);
-    const url = known !== undefined ? known : await findAudio(item.id);
+    const token = ++playToken;
+    const url = await findAudio(item.id);
+    if (token !== playToken) return;
     if (!url) {
       showMissing();
       return;
@@ -632,7 +527,11 @@
       paintPlaying();
       return;
     }
-    stopAudio();
+    audio.pause();
+    tickOn = false;
+    state.playing = false;
+    state.chunkPlay = false;
+    if (token !== playToken) return;
     prime(url);
     const spec = from === "sing" ? item.audioChunks && item.audioChunks[state.chunk] : null;
     state.chunkPlay = !!spec;
@@ -648,8 +547,10 @@
     state.playing = true;
     paintPlaying();
     pending.then(() => {
-      if (from === "week" && state.playing && state.screen === "week") go("sing", { keepAudio: true });
+      if (token !== playToken || !state.playing) return;
+      if (from === "week" && state.screen === "week") go("sing", { keepAudio: true });
     }).catch(() => {
+      if (token !== playToken) return;
       stopAudio();
       paintPlaying();
     });
@@ -717,7 +618,6 @@
       const from = state.screen;
       if (dest === "lines") go("lines", { keepAudio: true, from });
       else if (dest === "words" || dest === "story") go(dest, { from });
-      else if (dest === "blocks") go("blocks", { reset: true });
       else if (dest === "sing" && from === "week") go("sing", { keepAudio: true });
       else go(dest);
     } else if (target.dataset.rhyme) setRhyme(target.dataset.rhyme);
@@ -737,22 +637,6 @@
       const family = rhyme().families[Number(target.dataset.family)];
       state.family = family && family.solo ? `${target.dataset.family}:${target.dataset.twin}` : target.dataset.family;
       go("words", { keepAudio: true, quiet: true, from: state.from });
-    } else if (target.dataset.friend) {
-      state.friend = target.dataset.friend;
-      go("count");
-    } else if (target.dataset.fruit) {
-      const id = Number(target.dataset.fruit);
-      if (state.found.includes(id)) return;
-      state.found.push(id);
-      const done = state.found.length >= 5;
-      go("count", { keepAudio: true, quiet: true });
-      if (done) window.setTimeout(() => go("win"), reduce ? 0 : 220);
-    } else if (target.dataset.add != null) {
-      state.blocks = Math.min(3, state.blocks + 1);
-      go("blocks", { keepAudio: true, quiet: true });
-    } else if (target.dataset.join != null) {
-      state.joined = true;
-      go("together", { keepAudio: true, quiet: true });
     }
   });
 
@@ -770,13 +654,5 @@
 
   load();
   render();
-  Promise.all(window.RHYMES.map((item) => findAudio(item.id))).then(() => {
-    if (!state.playing) paintRecorded();
-    const note = document.getElementById("missingNote");
-    const known = knownAudio(rhyme().id);
-    if (note && known !== undefined) note.hidden = known !== null;
-    const status = document.getElementById("chunkStatus");
-    if (status && !state.playing) status.textContent = singStatus();
-  });
 
   })();

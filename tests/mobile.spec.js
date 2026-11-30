@@ -126,7 +126,7 @@ async function expectLayout(page) {
   const problems = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const problems = [];
-    const allowed = new Set([16, 18, 20, 32, 48, 64]);
+    const allowed = new Set([16, 20, 32]);
     if (document.documentElement.scrollWidth > width + 1) {
       problems.push(`page scrolls sideways (${document.documentElement.scrollWidth} > ${width})`);
     }
@@ -197,7 +197,7 @@ async function openRhymes(page) {
 test("every rhyme, every screen, stays on the phone", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackErrors(page);
-  await page.goto("/");
+  await page.goto("/?on=2026-11-16");
   await expect(page.getByRole("heading", { name: "Samaya" })).toBeVisible();
   await expect(page.locator("iframe, a[href*='youtube']")).toHaveCount(0);
   await openRhymes(page);
@@ -319,7 +319,7 @@ test("Aane Banthondu Aane recording loads and plays", async ({}, testInfo) => {
       };
     });
 
-    await page.goto("/");
+    await page.goto("/?on=2026-11-16");
     await openRhymes(page);
     await expect(page.getByRole("heading", { name: "Aane Banthondu Aane" })).toBeVisible();
     await expect(page.locator("#missingNote")).toBeHidden();
@@ -410,7 +410,7 @@ test("Ondu Eradu BaaleLe Haradu recording loads and plays", async ({}, testInfo)
       };
     });
 
-    await page.goto("/");
+    await page.goto("/?on=2026-11-16");
     await openRhymes(page);
     await page.getByRole("button", { name: "BaaleLe", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Ondu Eradu BaaleLe Haradu" })).toBeVisible();
@@ -487,7 +487,7 @@ test("a dropped recording can play, and a chunk can pause", async ({ page }, tes
     }
     await route.fulfill({ status: 404, body: "missing" });
   });
-  await page.goto("/");
+  await page.goto("/?on=2026-11-16");
   await openRhymes(page);
   await expect(page.locator("#missingNote")).toBeHidden();
   await page.getByRole("button", { name: "Play Amma’s voice" }).click();
@@ -543,7 +543,7 @@ test("whole rhyme lists every verified line", async ({ page }) => {
 test("iphone 14 screenshots", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "iphone-14");
   const dir = "/opt/cursor/artifacts/after";
-  await page.goto("/");
+  await page.goto("/?on=2026-11-30");
   await settle(page);
   await page.screenshot({ path: `${dir}/home.png`, fullPage: false });
   await openRhymes(page);
@@ -690,26 +690,202 @@ test("Achchachchu Belladachchu is transliteration only and has no recording", as
 test("mangoes, blocks, and the parent gate", async ({ page }) => {
   test.setTimeout(30_000);
   await page.goto("/");
-  await page.getByRole("button", { name: "Mangoes" }).click();
-  await page.getByRole("button", { name: "Let’s count!" }).click();
-  await page.getByRole("button", { name: "Ane Mangoes" }).click();
-  for (let i = 0; i < 5; i += 1) await page.locator(".fruit").first().click();
-  await expect(page.getByText("Five mangoes!")).toBeVisible();
-  await page.getByRole("button", { name: "Home" }).click();
-  await page.getByRole("button", { name: "Blocks" }).click();
-  await expect(page.getByText("Ondu", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Add one" }).click();
-  await page.getByRole("button", { name: "Add one" }).click();
-  await expect(page.getByText("Mooru", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Join" }).click();
-  await expect(page.getByText("3 and 2 make 5")).toBeVisible();
-  await page.getByRole("button", { name: "Blocks" }).click();
-  await page.getByRole("button", { name: "Home" }).click();
+  const mangoes = page.getByRole("link", { name: "Mangoes" });
+  const blocks = page.getByRole("link", { name: "Blocks" });
+  await expect(mangoes).toHaveAttribute("href", "https://poornimajagannath.github.io/anes-mangoes/");
+  await expect(blocks).toHaveAttribute("href", "https://poornimajagannath.github.io/blocks-for-samaya/");
+  await page.route("https://poornimajagannath.github.io/**", (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html",
+    body: "<!doctype html><title>opened</title><h1>Opened</h1>",
+  }));
+  await mangoes.click();
+  await expect(page).toHaveURL("https://poornimajagannath.github.io/anes-mangoes/");
+  await expect(page.getByRole("heading", { name: "Opened" })).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Blocks" }).click();
+  await expect(page).toHaveURL("https://poornimajagannath.github.io/blocks-for-samaya/");
+  await expect(page.getByRole("heading", { name: "Opened" })).toBeVisible();
+
+  await page.goto("/");
   await page.locator("[data-hold='gate']").dispatchEvent("pointerdown");
   await expect(page.getByRole("heading", { name: "Hold to open" })).toBeVisible();
   await page.locator("[data-hold='parent']").dispatchEvent("pointerdown");
   await expect(page.getByRole("heading", { name: "Parent corner" })).toBeVisible();
   await expect(page.getByText("Recorded").first()).toBeVisible();
+  await expect(page.getByText("Not yet").first()).toBeVisible();
   await expectLayout(page);
+});
+
+test("a short tap does not open the parent corner", async ({ page }) => {
+  await page.goto("/");
+  await expectLayout(page);
+  const ring = page.locator("[data-hold='gate']");
+  await ring.dispatchEvent("pointerdown");
+  await page.waitForTimeout(200);
+  await ring.dispatchEvent("pointerup");
+  await page.waitForTimeout(1100);
+  await expect(page.getByRole("heading", { name: "Samaya" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hold to open" })).toHaveCount(0);
+
+  await ring.dispatchEvent("pointerdown");
+  await expect(page.getByRole("heading", { name: "Hold to open" })).toBeVisible();
+  const parent = page.locator("[data-hold='parent']");
+  await parent.dispatchEvent("pointerdown");
+  await page.waitForTimeout(200);
+  await parent.dispatchEvent("pointerup");
+  await page.waitForTimeout(1100);
+  await expect(page.getByRole("heading", { name: "Hold to open" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Parent corner" })).toHaveCount(0);
+
+  await parent.dispatchEvent("pointerdown");
+  await expect(page.getByRole("heading", { name: "Parent corner" })).toBeVisible();
+});
+
+test("home does not request songs before Play", async ({ page }) => {
+  const urls = [];
+  page.on("request", (req) => urls.push(req.url()));
+  await page.goto("/?on=2026-11-30");
+  await expect(page.getByRole("heading", { name: "Samaya" })).toBeVisible();
+  await page.getByRole("button", { name: "Rhymes" }).click();
+  await expect(page.getByRole("heading", { name: "Ondu Eradu BaaleLe Haradu", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "See all" }).click();
+  await expect(page.locator(".rhyme-card")).toHaveCount(7);
+  await page.waitForTimeout(300);
+  const audioHits = urls.filter((url) => url.includes("/audio/"));
+  expect(audioHits, audioHits.join("\n")).toEqual([]);
+});
+
+test("two songs never play at once", async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== "iphone-14", "one phone is enough for audio");
+  test.setTimeout(45_000);
+  const browser = await chromium.launch({ channel: "chrome" });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    isMobile: true,
+    baseURL: "http://127.0.0.1:4173",
+  });
+  const page = await context.newPage();
+  try {
+    await page.addInitScript(() => {
+      const play = HTMLAudioElement.prototype.play;
+      HTMLAudioElement.prototype.play = function () {
+        window.__rhymesPlays = window.__rhymesPlays || [];
+        window.__rhymesPlays.push(this);
+        return play.call(this);
+      };
+    });
+    await page.goto("/?on=2026-11-16");
+    await page.getByRole("button", { name: "Rhymes" }).click();
+    await page.getByRole("button", { name: "Play Amma’s voice" }).click();
+    await expect(page.getByRole("button", { name: "Pause Amma’s voice" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => {
+      const live = (window.__rhymesPlays || []).filter((node) => !node.paused && node.volume > 0 && !node.muted);
+      return live.length === 1 && live[0].currentSrc.includes("aane-banthondu-aane.m4a");
+    })).toBe(true);
+
+    await page.getByRole("button", { name: "This week’s rhyme" }).click();
+    await page.getByRole("button", { name: "BaaleLe", exact: true }).click();
+    await page.getByRole("button", { name: "Play Amma’s voice" }).click();
+    await expect.poll(() => page.evaluate(() => {
+      const nodes = [...new Set(window.__rhymesPlays || [])];
+      const live = nodes.filter((node) => !node.paused && node.volume > 0 && !node.muted);
+      return {
+        audible: live.length,
+        elements: nodes.length,
+        src: live[0] ? live[0].currentSrc : "",
+      };
+    })).toEqual({
+      audible: 1,
+      elements: 1,
+      src: expect.stringContaining("ondu-eradu-baalele-haradu.m4a"),
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the Los Angeles week picks the rhyme", async ({ page }) => {
+  const cases = [
+    ["2026-11-15", "Aane Banthondu Aane"],
+    ["2026-11-21", "Aane Banthondu Aane"],
+    ["2026-11-22", "Nayimari Nayimari Tindi Beke"],
+    ["2026-11-28", "Nayimari Nayimari Tindi Beke"],
+    ["2026-11-29", "Ondu Eradu BaaleLe Haradu"],
+    ["2026-12-05", "Ondu Eradu BaaleLe Haradu"],
+    ["2026-12-06", "Karadi Bettakke Hoyitu"],
+    ["2027-01-03", "Aane Banthondu Aane"],
+  ];
+  for (const [on, title] of cases) {
+    await page.goto(`/?on=${on}`);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.getByRole("button", { name: "Rhymes" }).click();
+    await expect(page.getByRole("heading", { name: title, exact: true }), on).toBeVisible();
+  }
+  await page.getByRole("button", { name: "See all" }).click();
+  await expect(page.locator(".rhyme-card")).toHaveCount(7);
+});
+
+test("Los Angeles midnight keeps Saturday on the same rhyme", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-22T07:30:00Z") });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByRole("button", { name: "Rhymes" }).click();
+  await expect(page.getByRole("heading", { name: "Aane Banthondu Aane", exact: true })).toBeVisible();
+
+  await page.clock.setFixedTime(new Date("2026-11-22T08:30:00Z"));
+  await page.reload();
+  await page.getByRole("button", { name: "Rhymes" }).click();
+  await expect(page.getByRole("heading", { name: "Nayimari Nayimari Tindi Beke", exact: true })).toBeVisible();
+});
+
+test("a parent pick stays for that week only", async ({ page }) => {
+  await page.goto("/?on=2026-11-18");
+  await page.evaluate(() => {
+    localStorage.setItem("samaya-kannada-rhymes", JSON.stringify({
+      rhymeId: "tarakka-bindige",
+      week: "2026-11-15",
+    }));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Rhymes" }).click();
+  await expect(page.getByRole("heading", { name: "Tarakka Bindige", exact: true })).toBeVisible();
+
+  await page.goto("/?on=2026-11-22");
+  await page.getByRole("button", { name: "Rhymes" }).click();
+  await expect(page.getByRole("heading", { name: "Nayimari Nayimari Tindi Beke", exact: true })).toBeVisible();
+
+  await page.goto("/?on=2026-11-18");
+  await page.getByRole("button", { name: "Rhymes" }).click();
+  await expect(page.getByRole("heading", { name: "Tarakka Bindige", exact: true })).toBeVisible();
+});
+
+test("fonts and type stay inside the locks", () => {
+  const fontDir = new URL("../fonts/", import.meta.url);
+  const fonts = fs.readdirSync(fontDir);
+  expect(fonts.filter((name) => name.endsWith(".ttf"))).toEqual([]);
+  expect(fonts.filter((name) => name.endsWith(".woff2")).sort()).toEqual(["NotoSans.woff2", "Nunito.woff2"]);
+  for (const name of fonts) {
+    expect(fs.statSync(new URL(name, fontDir)).size, name).toBeLessThan(80_000);
+  }
+  const css = fs.readFileSync(new URL("../css/styles.css", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  expect(css).not.toMatch(/\.ttf|beige|purple/i);
+  expect(html).not.toMatch(/preload|\.ttf|\/audio\//i);
+  const sizes = [...css.matchAll(/font-size:\s*([^;}{]+)/g)].map((match) => match[1].trim());
+  expect(sizes.length).toBeGreaterThan(0);
+  for (const size of sizes) {
+    expect(["var(--text-sm)", "var(--text-md)", "var(--display)"], size).toContain(size);
+  }
+  expect(css).toMatch(/--text-sm:\s*16px/);
+  expect(css).toMatch(/--text-md:\s*20px/);
+  expect(css).toMatch(/--display:\s*32px/);
+  const app = fs.readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  expect(app).not.toMatch(/renderMango|renderBlocks|renderCount|renderTogether/);
+  expect(app).toMatch(/https:\/\/poornimajagannath\.github\.io\/anes-mangoes\//);
+  expect(app).toMatch(/https:\/\/poornimajagannath\.github\.io\/blocks-for-samaya\//);
 });
