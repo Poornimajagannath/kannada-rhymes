@@ -400,37 +400,18 @@
     return item.pattern.filter((step) => PATTERN_HANDS.includes(step));
   }
 
-  function oneHand(flip) {
-    const turn = flip ? ` transform="translate(228 0) scale(-1 1)"` : "";
-    return `<g fill="currentColor"${turn}>
-      <rect x="18" y="18" width="22" height="62" rx="11"/>
-      <rect x="44" y="8" width="22" height="72" rx="11"/>
-      <rect x="70" y="16" width="22" height="64" rx="11"/>
-      <rect x="12" y="62" width="86" height="58" rx="28"/>
-      <rect x="86" y="78" width="30" height="22" rx="11" transform="rotate(-28 86 78)"/>
-    </g>`;
-  }
-
-  function handSvg(kind) {
-    if (kind === "clap") {
-      return `<svg viewBox="0 0 240 150" aria-hidden="true">${oneHand(false)}${oneHand(true)}<g class="hand-spark"><circle cx="112" cy="46" r="5"/><circle cx="120" cy="34" r="4"/><circle cx="128" cy="46" r="5"/></g></svg>`;
-    }
-    if (kind === "pat") {
-      return `<svg viewBox="0 0 200 150" aria-hidden="true"><g fill="currentColor"><rect x="46" y="8" width="22" height="52" rx="11"/><rect x="72" y="4" width="22" height="56" rx="11"/><rect x="98" y="10" width="22" height="50" rx="11"/><rect x="124" y="16" width="20" height="44" rx="10"/><rect x="38" y="48" width="116" height="58" rx="28"/><rect x="22" y="62" width="26" height="34" rx="13"/></g><rect class="hand-spark" x="28" y="122" width="144" height="16" rx="8"/></svg>`;
-    }
-    return `<svg viewBox="0 0 200 150" aria-hidden="true"><g fill="currentColor"><rect x="28" y="18" width="22" height="36" rx="11"/><rect x="54" y="12" width="22" height="42" rx="11"/><rect x="80" y="18" width="22" height="36" rx="11"/><rect x="24" y="42" width="90" height="48" rx="24"/><rect x="12" y="52" width="24" height="30" rx="12"/><rect x="96" y="58" width="26" height="58" rx="13"/></g><circle class="hand-spark" cx="128" cy="128" r="10"/></svg>`;
-  }
-
   function renderHands(item, enter) {
     const steps = patternOf(item);
-    const hands = steps.map((kind, index) => {
+    const pads = steps.map((kind, index) => {
       const label = kind === "clap" ? "Clap" : kind === "pat" ? "Pat" : "Tap";
-      return `<button class="hand-step" type="button" data-hand="${index}"><span class="hand-art">${handSvg(kind)}</span><span class="hand-label">${label}</span></button>`;
+      return `<button class="pad pad-${kind}" type="button" data-hand="${index}" aria-label="${label}"><span class="pad-face" aria-hidden="true"></span><span class="pad-ring" aria-hidden="true"></span></button>`;
     }).join("");
     return `<section class="view${enter}"><div class="scroll-page hands-page">
       ${backButton("Back")}
-      <button class="hands-title" type="button" data-replay>Clap & tap</button>
-      <div class="hands" id="hands">${hands}</div>
+      <div class="hands-stage">
+        <button class="hands-title" type="button" data-replay>Clap & tap</button>
+        <div class="hands" id="hands">${pads}</div>
+      </div>
     </div></section>`;
   }
 
@@ -448,12 +429,22 @@
     return audioCtx;
   }
 
-  function playHandSound(kind) {
-    const ctx = ensureSound();
-    window.__handSounds = (window.__handSounds || 0) + 1;
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const seconds = kind === "tap" ? 0.07 : 0.14;
+  function toneHit(ctx, when, freq, peak, seconds, type) {
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    tone.type = type || "sine";
+    tone.frequency.setValueAtTime(freq, when);
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.exponentialRampToValueAtTime(peak, when + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + seconds);
+    tone.connect(gain);
+    gain.connect(ctx.destination);
+    tone.start(when);
+    tone.stop(when + seconds + 0.02);
+    return tone;
+  }
+
+  function noiseHit(ctx, when, seconds, filterType, freq, peak) {
     const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -461,83 +452,75 @@
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
     const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = freq;
     const gain = ctx.createGain();
-    const tone = ctx.createOscillator();
-    const toneGain = ctx.createGain();
-    tone.type = "sine";
-    if (kind === "clap") {
-      filter.type = "bandpass";
-      filter.frequency.value = 1200;
-      filter.Q.value = 0.8;
-      tone.frequency.value = 240;
-    } else if (kind === "pat") {
-      filter.type = "lowpass";
-      filter.frequency.value = 380;
-      tone.frequency.value = 150;
-    } else {
-      filter.type = "bandpass";
-      filter.frequency.value = 1800;
-      filter.Q.value = 1.2;
-      tone.frequency.value = 720;
-    }
-    const peak = kind === "pat" ? 0.28 : kind === "tap" ? 0.2 : 0.34;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(peak, now + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
-    toneGain.gain.setValueAtTime(0.0001, now);
-    toneGain.gain.exponentialRampToValueAtTime(kind === "pat" ? 0.18 : 0.1, now + 0.008);
-    toneGain.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.exponentialRampToValueAtTime(peak, when + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + seconds);
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
-    tone.connect(toneGain);
-    toneGain.connect(ctx.destination);
-    noise.start(now);
-    noise.stop(now + seconds);
-    tone.start(now);
-    tone.stop(now + seconds);
+    noise.start(when);
+    noise.stop(when + seconds);
+  }
+
+  function playHandSound(kind) {
+    const ctx = ensureSound();
+    window.__handSounds = (window.__handSounds || 0) + 1;
+    if (!ctx) return;
+    const now = ctx.currentTime;
     if (kind === "clap") {
-      const again = ctx.createBufferSource();
-      again.buffer = buffer;
-      const againFilter = ctx.createBiquadFilter();
-      againFilter.type = "bandpass";
-      againFilter.frequency.value = 1600;
-      const againGain = ctx.createGain();
-      const hit = now + 0.07;
-      againGain.gain.setValueAtTime(0.0001, hit);
-      againGain.gain.exponentialRampToValueAtTime(0.2, hit + 0.004);
-      againGain.gain.exponentialRampToValueAtTime(0.0001, hit + 0.06);
-      again.connect(againFilter);
-      againFilter.connect(againGain);
-      againGain.connect(ctx.destination);
-      again.start(hit);
-      again.stop(hit + 0.06);
+      noiseHit(ctx, now, 0.045, "bandpass", 2200, 0.32);
+      toneHit(ctx, now, 640, 0.12, 0.05, "triangle");
+      noiseHit(ctx, now + 0.055, 0.04, "bandpass", 2600, 0.24);
+      toneHit(ctx, now + 0.055, 820, 0.08, 0.04, "triangle");
+      return;
     }
+    if (kind === "pat") {
+      const drum = ctx.createOscillator();
+      const gain = ctx.createGain();
+      drum.type = "sine";
+      drum.frequency.setValueAtTime(168, now);
+      drum.frequency.exponentialRampToValueAtTime(72, now + 0.16);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.42, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      drum.connect(gain);
+      gain.connect(ctx.destination);
+      drum.start(now);
+      drum.stop(now + 0.24);
+      noiseHit(ctx, now, 0.08, "lowpass", 240, 0.16);
+      return;
+    }
+    noiseHit(ctx, now, 0.03, "highpass", 1400, 0.12);
+    toneHit(ctx, now, 988, 0.2, 0.16, "sine");
+    toneHit(ctx, now, 1976, 0.05, 0.08, "sine");
   }
 
   function clearPatternHighlight() {
-    document.querySelectorAll(".hand-step").forEach((el) => {
+    document.querySelectorAll(".pad").forEach((el) => {
       el.classList.remove("is-on");
       el.removeAttribute("aria-current");
     });
   }
 
-  function popHand(index) {
-    const art = document.querySelector(`.hand-step[data-hand="${index}"] .hand-art`);
-    if (!art) return;
-    art.classList.remove("is-bounce");
-    void art.offsetWidth;
-    art.classList.add("is-bounce");
+  function popPad(index) {
+    const ring = document.querySelector(`.pad[data-hand="${index}"] .pad-ring`);
+    if (!ring) return;
+    ring.classList.remove("is-ripple");
+    void ring.offsetWidth;
+    ring.classList.add("is-ripple");
   }
 
   function highlightPattern(index, kind) {
-    document.querySelectorAll(".hand-step").forEach((el) => {
+    document.querySelectorAll(".pad").forEach((el) => {
       const on = Number(el.dataset.hand) === index;
       el.classList.toggle("is-on", on);
       if (on) el.setAttribute("aria-current", "step");
       else el.removeAttribute("aria-current");
     });
-    popHand(index);
+    popPad(index);
     playHandSound(kind);
   }
 
@@ -879,7 +862,7 @@
       ensureSound();
       const index = Number(target.dataset.hand);
       const kind = patternOf(rhyme())[index];
-      popHand(index);
+      popPad(index);
       if (kind) playHandSound(kind);
     } else if (target.dataset.replay != null) {
       ensureSound();

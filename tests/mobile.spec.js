@@ -806,7 +806,7 @@ test("copy the pattern on a small phone", async ({}, testInfo) => {
       await page.getByRole("button", { name: "Play with the words" }).click();
       const pill = page.getByRole("button", { name: "Clap & tap" });
       await expect(pill).toBeVisible();
-      await expect(page.locator(".hand-step")).toHaveCount(0);
+      await expect(page.locator(".pad")).toHaveCount(0);
       await expect(page.getByText(MISSING)).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Copy the pattern" })).toHaveCount(0);
       const words = await page.locator(".view").innerText();
@@ -836,7 +836,7 @@ test("copy the pattern on a small phone", async ({}, testInfo) => {
         const note = () => {
           const row = document.querySelector(".hands");
           if (!row) return;
-          const on = [...row.querySelectorAll(".hand-step.is-on")].map((el) => el.dataset.hand);
+          const on = [...row.querySelectorAll(".pad.is-on")].map((el) => el.dataset.hand);
           const last = window.__patternSeen[window.__patternSeen.length - 1];
           if (last && last.join(",") === on.join(",")) return;
           window.__patternSeen.push(on);
@@ -849,55 +849,62 @@ test("copy the pattern on a small phone", async ({}, testInfo) => {
         });
       });
       await pill.click();
-      const steps = page.locator(".hand-step");
+      const steps = page.locator(".pad");
       await expect(steps).toHaveCount(3);
+      await expect(page.locator(".pad svg")).toHaveCount(0);
       const aane = packs.find((pack) => pack.id === "aane-banthondu-aane");
-      const labels = (await steps.locator(".hand-label").allTextContents()).map((text) => text.trim().toLowerCase());
+      const labels = await steps.evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("aria-label") || "").toLowerCase()));
       expect(labels).toEqual(aane.pattern);
+      const visible = await steps.evaluateAll((nodes) => nodes.map((node) => node.innerText.trim()));
+      expect(visible).toEqual(["", "", ""]);
       await expect(page.getByText(MISSING)).toHaveCount(0);
       const art = await steps.evaluateAll((nodes) => nodes.map((node) => {
-        const svg = node.querySelector("svg").getBoundingClientRect();
-        return { w: svg.width, h: svg.height };
+        const box = node.getBoundingClientRect();
+        return { w: box.width, h: box.height };
       }));
       for (const box of art) {
-        expect(box.w).toBeGreaterThanOrEqual(160);
-        expect(box.h).toBeGreaterThanOrEqual(100);
+        expect(box.w).toBeGreaterThanOrEqual(94);
+        expect(box.w).toBeLessThanOrEqual(112);
+        expect(Math.abs(box.w - box.h)).toBeLessThan(2);
       }
       const handsText = await page.locator(".view").innerText();
       expect(handsText).not.toMatch(/\bscore\b|\bpoints?\b|\btap count\b|\d+\s*\/\s*\d+/i);
       expect(handsText).not.toMatch(/[\u0C80-\u0CFF\u0900-\u097F]/);
       await expect(steps.nth(0)).toHaveClass(/is-on/);
-      await expect.poll(() => steps.nth(0).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(200, 52, 26)");
-      const paint = await steps.evaluateAll((nodes) => nodes.map((node) => {
-        const style = getComputedStyle(node);
-        return { bg: style.backgroundColor, on: node.classList.contains("is-on") };
-      }));
-      const lit = paint.filter((item) => item.on);
-      const dim = paint.filter((item) => !item.on);
-      expect(lit).toHaveLength(1);
-      expect(lit[0].bg).toBe("rgb(200, 52, 26)");
-      expect(dim.every((item) => item.bg === "rgb(255, 253, 248)")).toBe(true);
-      await expect(steps.nth(0).locator(".hand-art")).toHaveClass(/is-bounce/);
-      if (phone.width === 390) {
-        await steps.nth(0).scrollIntoViewIfNeeded();
-        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-active-390.png" });
-      }
+      await expect(steps.nth(0)).toHaveClass(/pad-clap/);
+      const paint = await steps.evaluateAll((nodes) => nodes.map((node) => ({
+        on: node.classList.contains("is-on"),
+        kind: [...node.classList].find((name) => name.startsWith("pad-")),
+      })));
+      expect(paint.filter((item) => item.on)).toEqual([{ on: true, kind: "pad-clap" }]);
+      await expect(steps.nth(0).locator(".pad-ring")).toHaveClass(/is-ripple/);
       await expect.poll(async () => patternOrder(await page.evaluate(() => window.__patternSeen)).ok).toBe(true);
       await expect.poll(() => page.evaluate(() => window.__handSounds)).toBeGreaterThanOrEqual(3);
-      await expect.poll(() => page.locator(".hand-step.is-on").count()).toBe(0);
-      if (phone.width === 390) {
-        await page.locator(".hands-title").scrollIntoViewIfNeeded();
-        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-clean-390.png" });
-      }
+      await expect.poll(() => page.locator(".pad.is-on").count()).toBe(0);
       await expectLayout(page);
 
       const beforeTap = await page.evaluate(() => window.__handSounds);
       await steps.nth(1).click({ timeout: 8000 });
-      await expect(steps.nth(1).locator(".hand-art")).toHaveClass(/is-bounce/);
+      await expect(steps.nth(1).locator(".pad-ring")).toHaveClass(/is-ripple/);
       await expect.poll(() => page.evaluate(() => window.__handSounds)).toBeGreaterThan(beforeTap);
       expect(await page.evaluate(() => window.__speechCalls)).toBe(0);
       expect(await page.evaluate(() => window.__gumCalls)).toBe(0);
       await expect(page.getByText(MISSING)).toHaveCount(0);
+
+      if (phone.width === 390) {
+        await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+        await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+        await page.getByRole("button", { name: "Tarakka", exact: true }).click();
+        await page.getByRole("button", { name: "This week’s rhyme" }).click();
+        await page.getByRole("button", { name: "Play with the words" }).click();
+        await page.getByRole("button", { name: "Clap & tap" }).click();
+        const shown = page.locator(".pad");
+        await expect(shown).toHaveCount(3);
+        await expect(shown.nth(0)).toHaveClass(/is-on/);
+        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-active-390.png" });
+        await expect.poll(() => page.locator(".pad.is-on").count()).toBe(0);
+        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-clean-390.png" });
+      }
 
       await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
       await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
@@ -906,7 +913,7 @@ test("copy the pattern on a small phone", async ({}, testInfo) => {
       await page.getByRole("button", { name: "Play with the words" }).click();
       await page.getByRole("button", { name: "Clap & tap" }).click();
       const karadi = packs.find((pack) => pack.id === "karadi-bettakke-hoyithu");
-      const karadiLabels = (await page.locator(".hand-label").allTextContents()).map((text) => text.trim().toLowerCase());
+      const karadiLabels = await page.locator(".pad").evaluateAll((nodes) => nodes.map((node) => (node.getAttribute("aria-label") || "").toLowerCase()));
       expect(karadiLabels).toEqual(karadi.pattern);
       await expect(page.getByText(MISSING)).toHaveCount(0);
 
