@@ -32,6 +32,8 @@ Record the song, then drop the file into the `audio/` folder. Name it with the r
 
 Until that file is there, the page says “Amma hasn’t recorded this one yet.” Everything else still works. Commit the file and push to `main` so the published page can play it.
 
+**Copy the pattern** uses one more clip, named `audio/<rhyme-id>-pattern.m4a`. The hands are clap, pat, and tap. Until that file is there, the hands still light up in order, and the card says “Amma hasn’t recorded this one yet.”
+
 On **Sing**, the recording plays the two lines on the screen and pauses at the blank, if you add times. In `js/rhymes.js`, on that rhyme:
 
 ```js

@@ -48,6 +48,7 @@
     atBlank: false,
     clap: null,
     family: null,
+    patternOn: false,
     friend: "ane",
     found: [],
     blocks: 1,
@@ -58,8 +59,13 @@
   const audioCache = Object.create(null);
   const audio = new Audio();
   audio.preload = "none";
+  const patternAudio = new Audio();
+  patternAudio.preload = "none";
   let tickOn = false;
   let loadedUrl = "";
+  let patternLoaded = "";
+  let patternToken = 0;
+  let patternTimer = 0;
   let holdingEl = null;
   let holdTimer = 0;
 
@@ -364,6 +370,205 @@
     </div></section>`;
   }
 
+  const PATTERN_HANDS = ["clap", "pat", "tap"];
+
+  function patternOf(item) {
+    if (!item || !Array.isArray(item.pattern)) return [];
+    return item.pattern.filter((step) => PATTERN_HANDS.includes(step));
+  }
+
+  function handSvg(kind) {
+    if (kind === "clap") {
+      return `<svg viewBox="0 0 88 80" aria-hidden="true">
+        <g class="pattern-skin">
+          <g>
+            <rect x="6" y="16" width="7" height="24" rx="3.5"/>
+            <rect x="15" y="10" width="7" height="30" rx="3.5"/>
+            <rect x="24" y="14" width="7" height="26" rx="3.5"/>
+            <rect x="4" y="34" width="32" height="26" rx="12"/>
+            <rect x="30" y="42" width="14" height="8" rx="4" transform="rotate(-32 30 42)"/>
+          </g>
+          <g transform="translate(88 0) scale(-1 1)">
+            <rect x="6" y="16" width="7" height="24" rx="3.5"/>
+            <rect x="15" y="10" width="7" height="30" rx="3.5"/>
+            <rect x="24" y="14" width="7" height="26" rx="3.5"/>
+            <rect x="4" y="34" width="32" height="26" rx="12"/>
+            <rect x="30" y="42" width="14" height="8" rx="4" transform="rotate(-32 30 42)"/>
+          </g>
+        </g>
+        <g class="pattern-mark" fill="none">
+          <path d="M40 18v9"/>
+          <path d="M44 14v11"/>
+          <path d="M36 22v7"/>
+        </g>
+      </svg>`;
+    }
+    if (kind === "pat") {
+      return `<svg viewBox="0 0 80 80" aria-hidden="true">
+        <rect class="pattern-dot" x="8" y="64" width="64" height="9" rx="4.5"/>
+        <g class="pattern-skin">
+          <rect x="22" y="8" width="8" height="26" rx="4"/>
+          <rect x="32" y="4" width="8" height="30" rx="4"/>
+          <rect x="42" y="8" width="8" height="26" rx="4"/>
+          <rect x="52" y="12" width="8" height="22" rx="4"/>
+          <rect x="18" y="28" width="46" height="28" rx="13"/>
+          <rect x="6" y="36" width="14" height="18" rx="7"/>
+        </g>
+      </svg>`;
+    }
+    return `<svg viewBox="0 0 80 80" aria-hidden="true">
+      <circle class="pattern-dot" cx="49" cy="70" r="6"/>
+      <g class="pattern-skin">
+        <rect x="16" y="6" width="9" height="16" rx="4.5"/>
+        <rect x="27" y="4" width="9" height="18" rx="4.5"/>
+        <rect x="38" y="8" width="9" height="14" rx="4.5"/>
+        <rect x="12" y="20" width="44" height="24" rx="12"/>
+        <rect x="6" y="28" width="12" height="16" rx="6"/>
+        <rect x="42" y="38" width="14" height="26" rx="7"/>
+      </g>
+    </svg>`;
+  }
+
+  function renderPattern(item) {
+    const steps = patternOf(item);
+    if (!steps.length) return "";
+    const hands = steps.map((kind, index) => {
+      const label = kind === "clap" ? "Clap" : kind === "pat" ? "Pat" : "Tap";
+      return `<button class="pattern-step" type="button" data-pattern-step="${index}">${handSvg(kind)}<span class="pattern-label">${label}</span></button>`;
+    }).join("");
+    return `<section class="card pattern-card" id="patternCard">
+      <h2>Copy the pattern</h2>
+      <p class="lede">Do what the hands do.</p>
+      <div class="pattern-row">${hands}</div>
+      <p class="note" id="patternNote" hidden>${MISSING}</p>
+      <button class="btn btn-kumkum" id="patternBtn" type="button" data-pattern aria-pressed="false">Play the pattern</button>
+    </section>`;
+  }
+
+  function clearPatternHighlight() {
+    document.querySelectorAll(".pattern-step").forEach((el) => {
+      el.classList.remove("is-on");
+      el.removeAttribute("aria-current");
+    });
+  }
+
+  function highlightPattern(index) {
+    document.querySelectorAll(".pattern-step").forEach((el) => {
+      const on = Number(el.dataset.patternStep) === index;
+      el.classList.toggle("is-on", on);
+      if (on) el.setAttribute("aria-current", "step");
+      else el.removeAttribute("aria-current");
+    });
+  }
+
+  function paintPatternButton() {
+    const btn = document.getElementById("patternBtn");
+    if (!btn) return;
+    const on = state.patternOn;
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.textContent = on ? "Pause the pattern" : "Play the pattern";
+  }
+
+  function paintPattern() {
+    const note = document.getElementById("patternNote");
+    if (!note) return;
+    const id = `${rhyme().id}-pattern`;
+    const known = knownAudio(id);
+    if (known === undefined) {
+      note.hidden = true;
+      findAudio(id).then(() => {
+        if (state.screen === "words") paintPattern();
+      });
+      return;
+    }
+    note.hidden = known !== null;
+  }
+
+  function haltPattern() {
+    patternToken += 1;
+    window.clearTimeout(patternTimer);
+    patternAudio.pause();
+    state.patternOn = false;
+    clearPatternHighlight();
+    paintPatternButton();
+  }
+
+  function runCalm(token, count) {
+    let index = 0;
+    const beat = 700;
+    const tick = () => {
+      if (token !== patternToken) return;
+      if (index >= count) {
+        state.patternOn = false;
+        clearPatternHighlight();
+        paintPatternButton();
+        return;
+      }
+      highlightPattern(index);
+      index += 1;
+      patternTimer = window.setTimeout(tick, beat);
+    };
+    tick();
+  }
+
+  function primePattern(url) {
+    if (patternLoaded !== url) {
+      const source = document.createElement("source");
+      source.src = url;
+      source.type = url.endsWith(".m4a") ? "audio/mp4" : "audio/mpeg";
+      patternAudio.replaceChildren(source);
+      patternAudio.load();
+      patternLoaded = url;
+    }
+    try { patternAudio.currentTime = 0; } catch (err) { /* metadata not ready yet */ }
+  }
+
+  function watchPattern(token, count) {
+    const tick = () => {
+      if (token !== patternToken) return;
+      if (patternAudio.paused || patternAudio.ended) return;
+      const duration = patternAudio.duration;
+      if (Number.isFinite(duration) && duration > 0) {
+        const ratio = patternAudio.currentTime / duration;
+        const index = Math.min(count - 1, Math.floor(ratio >= 1 ? count - 1 : ratio * count));
+        highlightPattern(index);
+      }
+      patternTimer = window.setTimeout(tick, 60);
+    };
+    tick();
+  }
+
+  async function startPattern() {
+    haltPattern();
+    const token = patternToken;
+    const item = rhyme();
+    const steps = patternOf(item);
+    if (!steps.length || state.screen !== "words") return;
+    state.patternOn = true;
+    paintPatternButton();
+    let url = knownAudio(`${item.id}-pattern`);
+    if (url === undefined) url = await findAudio(`${item.id}-pattern`);
+    if (token !== patternToken || state.screen !== "words") return;
+    paintPattern();
+    if (!url) {
+      runCalm(token, steps.length);
+      return;
+    }
+    primePattern(url);
+    try {
+      await patternAudio.play();
+    } catch (err) {
+      if (token !== patternToken) return;
+      runCalm(token, steps.length);
+      return;
+    }
+    if (token !== patternToken) {
+      patternAudio.pause();
+      return;
+    }
+    watchPattern(token, steps.length);
+  }
+
   function renderWords(item, enter) {
     const clapIndex = state.clap == null ? item.defaultClap : state.clap;
     const clap = item.claps[clapIndex];
@@ -381,6 +586,7 @@
       ${backButton("Back")}
       <h1>Play with the words</h1>
       <p class="aside">Noticing, not a quiz</p>
+      ${renderPattern(item)}
       <section class="card" style="margin-top:12px">
         <div class="play-top"><div class="mini-art"><img src="${item.image}" alt=""></div><div><p class="hop">${escapeHtml(clap.say)}</p><p class="aside">${escapeHtml(clap.aside || "clap along")}</p></div></div>
         <div class="claps">${buttons}</div>
@@ -550,9 +756,11 @@
     views.innerHTML = (screens[state.screen] || renderHome)(item, enter);
     if (state.nav) views.scrollTop = 0;
     paintRecorded();
+    if (document.getElementById("patternNote")) paintPattern();
   }
 
   function go(screen, opts = {}) {
+    haltPattern();
     if (!opts.keepAudio) stopAudio();
     if (opts.from) state.from = opts.from;
     if (screen === "count" && state.screen !== "count") state.found = [];
@@ -708,6 +916,11 @@
     paintPlaying();
   });
 
+  patternAudio.addEventListener("ended", () => {
+    if (!state.patternOn) return;
+    haltPattern();
+  });
+
   document.addEventListener("click", (event) => {
     const target = event.target.closest("button");
     if (!target || target.disabled) return;
@@ -730,6 +943,10 @@
       state.atBlank = false;
       state.chunk = next;
       go("sing", { keepAudio: true, quiet: true });
+    } else if (target.dataset.patternStep != null) startPattern();
+    else if (target.dataset.pattern != null) {
+      if (state.patternOn) haltPattern();
+      else startPattern();
     } else if (target.dataset.word) {
       state.clap = Number(target.dataset.word);
       go("words", { keepAudio: true, quiet: true, from: state.from });

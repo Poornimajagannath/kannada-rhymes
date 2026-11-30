@@ -1,6 +1,8 @@
 import { test, expect, chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MISSING = "Amma hasn’t recorded this one yet";
 
@@ -712,4 +714,244 @@ test("mangoes, blocks, and the parent gate", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Parent corner" })).toBeVisible();
   await expect(page.getByText("Recorded").first()).toBeVisible();
   await expectLayout(page);
+});
+
+function productionSources() {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const skip = new Set(["node_modules", ".git", "tests"]);
+  const files = [];
+  function walk(dir) {
+    for (const name of fs.readdirSync(dir)) {
+      if (skip.has(name)) continue;
+      const full = path.join(dir, name);
+      if (fs.statSync(full).isDirectory()) walk(full);
+      else if (/\.(html|js|css|json|md)$/.test(name)) files.push(full);
+    }
+  }
+  walk(root);
+  return files;
+}
+
+function patternOrder(seen) {
+  const seq = [];
+  for (const list of seen) {
+    if (list.length > 1) return { ok: false, seq };
+    if (list.length === 1 && seq[seq.length - 1] !== list[0]) seq.push(list[0]);
+  }
+  return { ok: seq.join("") === "012", seq };
+}
+
+test("copy the pattern on a small phone", async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== "iphone-14", "one run covers 320 and 390");
+  test.setTimeout(90_000);
+  fs.mkdirSync("/opt/cursor/artifacts", { recursive: true });
+
+  for (const file of productionSources()) {
+    const text = fs.readFileSync(file, "utf8");
+    expect(text, file).not.toContain("speechSynthesis");
+    expect(text, file).not.toContain("getUserMedia");
+  }
+
+  const clip = "/tmp/samaya-pattern.mp3";
+  execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "3.6", "-q:a", "9", clip], { stdio: "ignore" });
+
+  const widths = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+  ];
+
+  for (const phone of widths) {
+    const browser = await chromium.launch();
+    const context = await browser.newContext({
+      viewport: phone,
+      deviceScaleFactor: 2,
+      hasTouch: true,
+      isMobile: true,
+      baseURL: "http://127.0.0.1:4173",
+    });
+    await context.addInitScript(() => {
+      window.__speechCalls = 0;
+      window.__gumCalls = 0;
+      if (window.speechSynthesis) {
+        window.speechSynthesis.speak = () => { window.__speechCalls += 1; };
+        window.speechSynthesis.cancel = () => { window.__speechCalls += 1; };
+      }
+      if (navigator.mediaDevices) {
+        navigator.mediaDevices.getUserMedia = () => {
+          window.__gumCalls += 1;
+          return Promise.reject(new Error("no microphone"));
+        };
+      }
+    });
+    const page = await context.newPage();
+    const errors = trackErrors(page);
+    try {
+      await page.goto("/");
+      await openRhymes(page);
+      await page.getByRole("button", { name: "Play with the words" }).click();
+      const card = page.locator("#patternCard");
+      await expect(card.getByRole("heading", { name: "Copy the pattern" })).toBeVisible();
+      await expect(card.locator("#patternNote")).toHaveText(MISSING);
+
+      const packs = await page.evaluate(() => window.RHYMES.map((item) => ({
+        id: item.id,
+        pattern: item.pattern,
+      })));
+      expect(packs).toHaveLength(7);
+      for (const pack of packs) {
+        expect(pack.pattern, pack.id).toHaveLength(3);
+        for (const step of pack.pattern) expect(["clap", "pat", "tap"], pack.id).toContain(step);
+        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.m4a`, import.meta.url)), pack.id).toBe(false);
+        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.mp3`, import.meta.url)), pack.id).toBe(false);
+      }
+
+      const aane = packs.find((pack) => pack.id === "aane-banthondu-aane");
+      const steps = card.locator(".pattern-step");
+      await expect(steps).toHaveCount(3);
+      const labels = (await steps.locator(".pattern-label").allTextContents()).map((text) => text.trim().toLowerCase());
+      expect(labels).toEqual(aane.pattern);
+      const art = await steps.evaluateAll((nodes) => nodes.map((node) => {
+        const svg = node.querySelector("svg").getBoundingClientRect();
+        return { w: svg.width, h: svg.height };
+      }));
+      for (const box of art) {
+        expect(box.w).toBeGreaterThanOrEqual(64);
+        expect(box.h).toBeGreaterThanOrEqual(64);
+      }
+
+      const words = await page.locator(".view").innerText();
+      expect(words).not.toMatch(/\bscore\b/i);
+      expect(words).not.toMatch(/\bpoints?\b/i);
+      expect(words).not.toMatch(/\btap count\b/i);
+      expect(words).not.toMatch(/\b\d+\s+taps?\b/i);
+      expect(words).not.toMatch(/\d+\s*\/\s*\d+/);
+      await expect(page.locator(".score")).toHaveCount(0);
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(1);
+
+      await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await settle(page);
+      await page.screenshot({ path: `/opt/cursor/artifacts/pattern-${phone.width}.png` });
+
+      await page.evaluate(() => {
+        window.__patternSeen = [];
+        const row = document.querySelector(".pattern-row");
+        const note = () => {
+          const on = [...row.querySelectorAll(".pattern-step.is-on")].map((el) => el.dataset.patternStep);
+          window.__patternSeen.push(on);
+        };
+        new MutationObserver(note).observe(row, { attributes: true, subtree: true, attributeFilter: ["class"] });
+      });
+      await steps.first().click();
+      await expect(steps.nth(0)).toHaveClass(/is-on/);
+      await expect.poll(() => steps.nth(0).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(200, 52, 26)");
+      const paint = await steps.evaluateAll((nodes) => nodes.map((node) => {
+        const style = getComputedStyle(node);
+        return { bg: style.backgroundColor, color: style.color, shadow: style.boxShadow, on: node.classList.contains("is-on") };
+      }));
+      const lit = paint.filter((item) => item.on);
+      const dim = paint.filter((item) => !item.on);
+      expect(lit).toHaveLength(1);
+      expect(lit[0].bg).toBe("rgb(200, 52, 26)");
+      expect(lit[0].color).toBe("rgb(255, 253, 248)");
+      expect(lit[0].shadow).toContain("4px");
+      expect(dim.every((item) => item.bg === "rgb(255, 209, 92)")).toBe(true);
+      await page.screenshot({ path: `/opt/cursor/artifacts/pattern-${phone.width}-highlight.png` });
+      await expect.poll(async () => patternOrder(await page.evaluate(() => window.__patternSeen)).ok).toBe(true);
+      await expect(card.locator("#patternNote")).toHaveText(MISSING);
+      expect(await page.evaluate(() => window.__speechCalls)).toBe(0);
+      expect(await page.evaluate(() => window.__gumCalls)).toBe(0);
+
+      await page.getByRole("button", { name: "Back" }).click();
+      await page.getByRole("button", { name: "Karadi", exact: true }).click();
+      await page.getByRole("button", { name: "This week’s rhyme" }).click();
+      await page.getByRole("button", { name: "Play with the words" }).click();
+      const karadi = packs.find((pack) => pack.id === "karadi-bettakke-hoyithu");
+      const karadiLabels = (await page.locator("#patternCard .pattern-label").allTextContents()).map((text) => text.trim().toLowerCase());
+      expect(karadiLabels).toEqual(karadi.pattern);
+      await expect(page.locator("#patternNote")).toHaveText(MISSING);
+      if (phone.width === 320) {
+        await page.locator("#patternCard").evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-320-tap.png" });
+      }
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+
+    const heard = await chromium.launch();
+    const heardContext = await heard.newContext({
+      viewport: phone,
+      deviceScaleFactor: 2,
+      hasTouch: true,
+      isMobile: true,
+      baseURL: "http://127.0.0.1:4173",
+    });
+    await heardContext.addInitScript(() => {
+      window.__speechCalls = 0;
+      window.__gumCalls = 0;
+      if (window.speechSynthesis) {
+        window.speechSynthesis.speak = () => { window.__speechCalls += 1; };
+      }
+      if (navigator.mediaDevices) {
+        navigator.mediaDevices.getUserMedia = () => {
+          window.__gumCalls += 1;
+          return Promise.reject(new Error("no microphone"));
+        };
+      }
+      const play = HTMLAudioElement.prototype.play;
+      HTMLAudioElement.prototype.play = function () {
+        const source = this.querySelector("source");
+        const src = source ? source.src : this.src;
+        if (src.includes("-pattern")) window.__patternAudio = this;
+        return play.call(this);
+      };
+    });
+    await heardContext.route("**/audio/*-pattern.*", async (route) => {
+      const url = route.request().url();
+      if (url.includes("-pattern.mp3")) {
+        await route.fulfill({ status: 200, contentType: "audio/mpeg", body: fs.readFileSync(clip) });
+        return;
+      }
+      await route.fulfill({ status: 404, body: "missing" });
+    });
+    const heardPage = await heardContext.newPage();
+    try {
+      await heardPage.goto("/");
+      await openRhymes(heardPage);
+      const probed = heardPage.waitForResponse((res) => res.url().includes("aane-banthondu-aane-pattern.mp3") && res.ok());
+      await heardPage.getByRole("button", { name: "Play with the words" }).click();
+      await probed;
+      await expect(heardPage.locator("#patternNote")).toBeHidden();
+      await heardPage.evaluate(() => {
+        window.__patternSeen = [];
+        const row = document.querySelector(".pattern-row");
+        const note = () => {
+          const on = [...row.querySelectorAll(".pattern-step.is-on")].map((el) => el.dataset.patternStep);
+          window.__patternSeen.push(on);
+        };
+        new MutationObserver(note).observe(row, { attributes: true, subtree: true, attributeFilter: ["class"] });
+      });
+      await heardPage.getByRole("button", { name: "Play the pattern" }).click();
+      await expect.poll(() => heardPage.evaluate(() => {
+        const audio = window.__patternAudio;
+        return audio ? audio.currentTime : 0;
+      })).toBeGreaterThan(0);
+      await expect.poll(() => heardPage.evaluate(() => {
+        const seen = window.__patternSeen || [];
+        const seq = [];
+        for (const list of seen) {
+          if (list.length > 1) return "overlap";
+          if (list.length === 1 && seq[seq.length - 1] !== list[0]) seq.push(list[0]);
+        }
+        return seq.join("");
+      }), { timeout: 8000 }).toBe("012");
+      expect(await heardPage.evaluate(() => window.__speechCalls)).toBe(0);
+      expect(await heardPage.evaluate(() => window.__gumCalls)).toBe(0);
+      await expect(heardPage.locator("#patternNote")).toBeHidden();
+    } finally {
+      await heard.close();
+    }
+  }
 });

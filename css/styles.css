@@ -703,6 +703,70 @@ button.hero:active { transform: scale(0.985); }
   overflow-wrap: anywhere;
 }
 
+.pattern-card { margin-top: 12px; }
+.pattern-card .note,
+.pattern-card .btn { margin-top: 12px; }
+.pattern-card .note {
+  padding: 0;
+  background: transparent;
+  color: var(--kumkum-deep);
+}
+
+.pattern-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pattern-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  min-height: 120px;
+  padding: 8px 2px;
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  line-height: 1.1;
+  transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
+}
+
+.pattern-step svg {
+  width: 100%;
+  height: auto;
+  max-width: 96px;
+}
+
+.pattern-label {
+  font-size: var(--text-sm);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.pattern-skin { fill: currentColor; }
+.pattern-mark {
+  fill: none;
+  stroke: var(--kumkum);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.pattern-dot { fill: var(--kumkum); }
+
+.pattern-step.is-on {
+  background: var(--kumkum);
+  color: var(--surface);
+  box-shadow: 0 0 0 4px var(--gold);
+}
+.pattern-step.is-on .pattern-mark { stroke: var(--gold); }
+.pattern-step.is-on .pattern-dot { fill: var(--gold); }
+.pattern-step:active { transform: scale(0.97); }
+
 .play-top { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; }
 .mini-art {
   width: 84px;
@@ -1068,12 +1132,12 @@ button.hero:active { transform: scale(0.985); }
   .ring-fill { transition: none; }
   .is-holding .ring-fill { stroke-dashoffset: 100.53; }
   .hold-lg.is-holding .ring-fill { stroke-dashoffset: 339.29; }
-  .back, .btn, .door, .hold, .hold-lg, .thumb-btn, .rhyme-card, .friend, .clap, .twin, .wchip, .answer-chip, .hero, .sq, .add, .fruit, .linkish {
+  .back, .btn, .door, .hold, .hold-lg, .thumb-btn, .rhyme-card, .friend, .clap, .twin, .wchip, .answer-chip, .hero, .sq, .add, .fruit, .linkish, .pattern-step {
     transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
   }
   .back:active, .btn:active, .door:active, .hold:active, .hold-lg:active, .thumb-btn:active,
   .rhyme-card:active, .friend:active, .clap:active, .twin:active, .wchip:active,
-  .answer-chip:active, .hero:active, .sq:active, .add:active, .linkish:active {
+  .answer-chip:active, .hero:active, .sq:active, .add:active, .linkish:active, .pattern-step:active {
     transform: none;
   }
   .fruit:active { transform: translate(-50%, -50%); }
