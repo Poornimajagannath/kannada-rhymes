@@ -6,14 +6,14 @@ Open it at [https://poornimajagannath.github.io/kannada-rhymes/](https://poornim
 
 ## The pages
 
-Home is Samaya’s. Three doors: Rhymes, Mangoes, and Blocks. Hold the ring at the bottom, then hold again, for Amma.
+Home is Samaya’s. Three doors: Rhymes, Mangoes, and Blocks. Hold the ring at the bottom for about a second, then hold again, for Amma. A short tap stays on Home.
 
-- **This week** — the picture, Amma’s voice, and Let’s sing. More rhymes sit underneath. The rhyme you pick stays on this phone.
+- **This week** — one rhyme for the Los Angeles calendar week, Sunday through Saturday, starting Sunday 15 November 2026 on Aane. The picture, Amma’s voice, and Let’s sing. More rhymes sit underneath. A rhyme you pick stays for that week, then the next Sunday moves on.
 - **Sing with me** — two lines at a time, in English letters. Next lines walks the rest of the song. See whole rhyme lists every line.
 - **All rhymes** — the seven pictures. Amma’s voice, or not yet.
 - **Play with the words** and **Tell the story** — under this week’s rhyme, past the pictures. Clap the chunks, notice the twins, then say the line.
-- **Mangoes** — count five things into a basket with Ane, Myna, Kapi, or Ziggy.
-- **Blocks** — a quiet count. Ondu, eradu, mooru, then three and two make five.
+- **Mangoes** — opens [Ane’s Mangoes](https://poornimajagannath.github.io/anes-mangoes/) on its own page.
+- **Blocks** — opens [Blocks for Samaya](https://poornimajagannath.github.io/blocks-for-samaya/) on its own page.
 - **Parent corner** — which clips are recorded, and what each door is for.
 
 ## Add Amma’s recording
@@ -30,7 +30,7 @@ Record the song, then drop the file into the `audio/` folder. Name it with the r
 | Tarakka Bindige | `audio/tarakka-bindige.m4a` |
 | Achchachchu Belladachchu | `audio/achchachchu-belladachchu.m4a` |
 
-Until that file is there, the page says “Amma hasn’t recorded this one yet.” Everything else still works. Commit the file and push to `main` so the published page can play it.
+Until that file is there, the page says “Amma hasn’t recorded this one yet.” The home page does not request a song until Play. Commit the file and push to `main` so the published page can play it. The two songs already in `audio/` are Aane and Ondu Eradu BaaleLe Haradu. The other five names in the table are still waiting.
 
 **Copy the pattern** uses one more clip, named `audio/<rhyme-id>-pattern.m4a`. The hands are clap, pat, and tap. Until that file is there, the hands still light up in order, and the card says “Amma hasn’t recorded this one yet.”
 
@@ -46,4 +46,4 @@ One entry per part, in seconds. `pauseAt` is the blank. Leave `audioChunks` out 
 
 ## Notes
 
-There is no video, no analytics, and no font loaded from the network. Noto Sans is the only typeface, in `fonts/NotoSans.ttf`. The pictures stay full, at 4:3, inside their frames.
+There is no video, no analytics, and no font loaded from the network. Nunito and Noto Sans are the typefaces, as small `woff2` files in `fonts/`. Text is 16px, 20px, or 32px. The pictures stay at 4:3 inside their frames. Add `?on=2026-11-30` to open a chosen Los Angeles date.
