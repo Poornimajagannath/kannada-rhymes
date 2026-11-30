@@ -763,139 +763,14 @@ test("copy the pattern on a small phone", async ({}, testInfo) => {
     { width: 390, height: 844 },
   ];
 
-  for (const phone of widths) {
-    const browser = await chromium.launch();
-    const context = await browser.newContext({
-      viewport: phone,
-      deviceScaleFactor: 2,
-      hasTouch: true,
-      isMobile: true,
-      baseURL: "http://127.0.0.1:4173",
-    });
-    await context.addInitScript(() => {
+  function arm(context) {
+    return context.addInitScript(() => {
       window.__speechCalls = 0;
       window.__gumCalls = 0;
+      window.__handSounds = 0;
       if (window.speechSynthesis) {
         window.speechSynthesis.speak = () => { window.__speechCalls += 1; };
         window.speechSynthesis.cancel = () => { window.__speechCalls += 1; };
-      }
-      if (navigator.mediaDevices) {
-        navigator.mediaDevices.getUserMedia = () => {
-          window.__gumCalls += 1;
-          return Promise.reject(new Error("no microphone"));
-        };
-      }
-    });
-    const page = await context.newPage();
-    const errors = trackErrors(page);
-    try {
-      await page.goto("/?on=2026-11-16");
-      await openRhymes(page);
-      await page.getByRole("button", { name: "Play with the words" }).click();
-      const card = page.locator("#patternCard");
-      await expect(card.getByRole("heading", { name: "Copy the pattern" })).toBeVisible();
-      await expect(card.locator("#patternNote")).toHaveText(MISSING);
-
-      const packs = await page.evaluate(() => window.RHYMES.map((item) => ({
-        id: item.id,
-        pattern: item.pattern,
-      })));
-      expect(packs).toHaveLength(7);
-      for (const pack of packs) {
-        expect(pack.pattern, pack.id).toHaveLength(3);
-        for (const step of pack.pattern) expect(["clap", "pat", "tap"], pack.id).toContain(step);
-        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.m4a`, import.meta.url)), pack.id).toBe(false);
-        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.mp3`, import.meta.url)), pack.id).toBe(false);
-      }
-
-      const aane = packs.find((pack) => pack.id === "aane-banthondu-aane");
-      const steps = card.locator(".pattern-step");
-      await expect(steps).toHaveCount(3);
-      const labels = (await steps.locator(".pattern-label").allTextContents()).map((text) => text.trim().toLowerCase());
-      expect(labels).toEqual(aane.pattern);
-      const art = await steps.evaluateAll((nodes) => nodes.map((node) => {
-        const svg = node.querySelector("svg").getBoundingClientRect();
-        return { w: svg.width, h: svg.height };
-      }));
-      for (const box of art) {
-        expect(box.w).toBeGreaterThanOrEqual(64);
-        expect(box.h).toBeGreaterThanOrEqual(64);
-      }
-
-      const words = await page.locator(".view").innerText();
-      expect(words).not.toMatch(/\bscore\b/i);
-      expect(words).not.toMatch(/\bpoints?\b/i);
-      expect(words).not.toMatch(/\btap count\b/i);
-      expect(words).not.toMatch(/\b\d+\s+taps?\b/i);
-      expect(words).not.toMatch(/\d+\s*\/\s*\d+/);
-      await expect(page.locator(".score")).toHaveCount(0);
-
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow).toBeLessThanOrEqual(1);
-
-      await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
-      await settle(page);
-      await page.screenshot({ path: `/opt/cursor/artifacts/pattern-${phone.width}.png` });
-
-      await page.evaluate(() => {
-        window.__patternSeen = [];
-        const row = document.querySelector(".pattern-row");
-        const note = () => {
-          const on = [...row.querySelectorAll(".pattern-step.is-on")].map((el) => el.dataset.patternStep);
-          window.__patternSeen.push(on);
-        };
-        new MutationObserver(note).observe(row, { attributes: true, subtree: true, attributeFilter: ["class"] });
-      });
-      await steps.first().click();
-      await expect(steps.nth(0)).toHaveClass(/is-on/);
-      await expect.poll(() => steps.nth(0).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(200, 52, 26)");
-      const paint = await steps.evaluateAll((nodes) => nodes.map((node) => {
-        const style = getComputedStyle(node);
-        return { bg: style.backgroundColor, color: style.color, shadow: style.boxShadow, on: node.classList.contains("is-on") };
-      }));
-      const lit = paint.filter((item) => item.on);
-      const dim = paint.filter((item) => !item.on);
-      expect(lit).toHaveLength(1);
-      expect(lit[0].bg).toBe("rgb(200, 52, 26)");
-      expect(lit[0].color).toBe("rgb(255, 253, 248)");
-      expect(lit[0].shadow).toContain("4px");
-      expect(dim.every((item) => item.bg === "rgb(255, 209, 92)")).toBe(true);
-      await page.screenshot({ path: `/opt/cursor/artifacts/pattern-${phone.width}-highlight.png` });
-      await expect.poll(async () => patternOrder(await page.evaluate(() => window.__patternSeen)).ok).toBe(true);
-      await expect(card.locator("#patternNote")).toHaveText(MISSING);
-      expect(await page.evaluate(() => window.__speechCalls)).toBe(0);
-      expect(await page.evaluate(() => window.__gumCalls)).toBe(0);
-
-      await page.getByRole("button", { name: "Back" }).click();
-      await page.getByRole("button", { name: "Karadi", exact: true }).click();
-      await page.getByRole("button", { name: "This week’s rhyme" }).click();
-      await page.getByRole("button", { name: "Play with the words" }).click();
-      const karadi = packs.find((pack) => pack.id === "karadi-bettakke-hoyithu");
-      const karadiLabels = (await page.locator("#patternCard .pattern-label").allTextContents()).map((text) => text.trim().toLowerCase());
-      expect(karadiLabels).toEqual(karadi.pattern);
-      await expect(page.locator("#patternNote")).toHaveText(MISSING);
-      if (phone.width === 320) {
-        await page.locator("#patternCard").evaluate((el) => el.scrollIntoView({ block: "start" }));
-        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-320-tap.png" });
-      }
-      expect(errors, errors.join("\n")).toEqual([]);
-    } finally {
-      await browser.close();
-    }
-
-    const heard = await chromium.launch();
-    const heardContext = await heard.newContext({
-      viewport: phone,
-      deviceScaleFactor: 2,
-      hasTouch: true,
-      isMobile: true,
-      baseURL: "http://127.0.0.1:4173",
-    });
-    await heardContext.addInitScript(() => {
-      window.__speechCalls = 0;
-      window.__gumCalls = 0;
-      if (window.speechSynthesis) {
-        window.speechSynthesis.speak = () => { window.__speechCalls += 1; };
       }
       if (navigator.mediaDevices) {
         navigator.mediaDevices.getUserMedia = () => {
@@ -911,6 +786,153 @@ test("copy the pattern on a small phone", async ({}, testInfo) => {
         return play.call(this);
       };
     });
+  }
+
+  for (const phone of widths) {
+    const browser = await chromium.launch();
+    const context = await browser.newContext({
+      viewport: phone,
+      deviceScaleFactor: 2,
+      hasTouch: true,
+      isMobile: true,
+      baseURL: "http://127.0.0.1:4173",
+    });
+    await arm(context);
+    const page = await context.newPage();
+    const errors = trackErrors(page);
+    try {
+      await page.goto("/?on=2026-11-16");
+      await openRhymes(page);
+      await page.getByRole("button", { name: "Play with the words" }).click();
+      const pill = page.getByRole("button", { name: "Clap & tap" });
+      await expect(pill).toBeVisible();
+      await expect(page.locator(".hand-step")).toHaveCount(0);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Copy the pattern" })).toHaveCount(0);
+      const words = await page.locator(".view").innerText();
+      expect(words).not.toMatch(/\bscore\b/i);
+      expect(words).not.toMatch(/\bpoints?\b/i);
+      expect(words).not.toMatch(/\btap count\b/i);
+      expect(words).not.toMatch(/\b\d+\s+taps?\b/i);
+      expect(words).not.toMatch(/\d+\s*\/\s*\d+/);
+      expect(words).not.toMatch(/[\u0C80-\u0CFF\u0900-\u097F]/);
+      await expect(page.locator(".score")).toHaveCount(0);
+      await expectLayout(page);
+
+      const packs = await page.evaluate(() => window.RHYMES.map((item) => ({
+        id: item.id,
+        pattern: item.pattern,
+      })));
+      expect(packs).toHaveLength(7);
+      for (const pack of packs) {
+        expect(pack.pattern, pack.id).toHaveLength(3);
+        for (const step of pack.pattern) expect(["clap", "pat", "tap"], pack.id).toContain(step);
+        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.m4a`, import.meta.url)), pack.id).toBe(false);
+        expect(fs.existsSync(new URL(`../audio/${pack.id}-pattern.mp3`, import.meta.url)), pack.id).toBe(false);
+      }
+
+      await page.evaluate(() => {
+        window.__patternSeen = [];
+        const note = () => {
+          const row = document.querySelector(".hands");
+          if (!row) return;
+          const on = [...row.querySelectorAll(".hand-step.is-on")].map((el) => el.dataset.hand);
+          const last = window.__patternSeen[window.__patternSeen.length - 1];
+          if (last && last.join(",") === on.join(",")) return;
+          window.__patternSeen.push(on);
+        };
+        new MutationObserver(note).observe(document.body, {
+          attributes: true,
+          subtree: true,
+          attributeFilter: ["class"],
+          childList: true,
+        });
+      });
+      await pill.click();
+      const steps = page.locator(".hand-step");
+      await expect(steps).toHaveCount(3);
+      const aane = packs.find((pack) => pack.id === "aane-banthondu-aane");
+      const labels = (await steps.locator(".hand-label").allTextContents()).map((text) => text.trim().toLowerCase());
+      expect(labels).toEqual(aane.pattern);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+      const art = await steps.evaluateAll((nodes) => nodes.map((node) => {
+        const svg = node.querySelector("svg").getBoundingClientRect();
+        return { w: svg.width, h: svg.height };
+      }));
+      for (const box of art) {
+        expect(box.w).toBeGreaterThanOrEqual(160);
+        expect(box.h).toBeGreaterThanOrEqual(100);
+      }
+      const handsText = await page.locator(".view").innerText();
+      expect(handsText).not.toMatch(/\bscore\b|\bpoints?\b|\btap count\b|\d+\s*\/\s*\d+/i);
+      expect(handsText).not.toMatch(/[\u0C80-\u0CFF\u0900-\u097F]/);
+      await expect(steps.nth(0)).toHaveClass(/is-on/);
+      await expect.poll(() => steps.nth(0).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(200, 52, 26)");
+      const paint = await steps.evaluateAll((nodes) => nodes.map((node) => {
+        const style = getComputedStyle(node);
+        return { bg: style.backgroundColor, on: node.classList.contains("is-on") };
+      }));
+      const lit = paint.filter((item) => item.on);
+      const dim = paint.filter((item) => !item.on);
+      expect(lit).toHaveLength(1);
+      expect(lit[0].bg).toBe("rgb(200, 52, 26)");
+      expect(dim.every((item) => item.bg === "rgb(255, 253, 248)")).toBe(true);
+      await expect(steps.nth(0).locator(".hand-art")).toHaveClass(/is-bounce/);
+      if (phone.width === 390) {
+        await steps.nth(0).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-active-390.png" });
+      }
+      await expect.poll(async () => patternOrder(await page.evaluate(() => window.__patternSeen)).ok).toBe(true);
+      await expect.poll(() => page.evaluate(() => window.__handSounds)).toBeGreaterThanOrEqual(3);
+      await expect.poll(() => page.locator(".hand-step.is-on").count()).toBe(0);
+      if (phone.width === 390) {
+        await page.locator(".hands-title").scrollIntoViewIfNeeded();
+        await page.screenshot({ path: "/opt/cursor/artifacts/pattern-clean-390.png" });
+      }
+      await expectLayout(page);
+
+      const beforeTap = await page.evaluate(() => window.__handSounds);
+      await steps.nth(1).click({ timeout: 8000 });
+      await expect(steps.nth(1).locator(".hand-art")).toHaveClass(/is-bounce/);
+      await expect.poll(() => page.evaluate(() => window.__handSounds)).toBeGreaterThan(beforeTap);
+      expect(await page.evaluate(() => window.__speechCalls)).toBe(0);
+      expect(await page.evaluate(() => window.__gumCalls)).toBe(0);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+
+      await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+      await page.getByRole("button", { name: "Back" }).click({ timeout: 5000 });
+      await page.getByRole("button", { name: "Karadi", exact: true }).click();
+      await page.getByRole("button", { name: "This week’s rhyme" }).click();
+      await page.getByRole("button", { name: "Play with the words" }).click();
+      await page.getByRole("button", { name: "Clap & tap" }).click();
+      const karadi = packs.find((pack) => pack.id === "karadi-bettakke-hoyithu");
+      const karadiLabels = (await page.locator(".hand-label").allTextContents()).map((text) => text.trim().toLowerCase());
+      expect(karadiLabels).toEqual(karadi.pattern);
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+
+      await page.goto("/?on=2026-11-16");
+      await page.evaluate(() => localStorage.clear());
+      await page.reload();
+      await page.locator("[data-hold='gate']").dispatchEvent("pointerdown");
+      await expect(page.getByRole("heading", { name: "Hold to open" })).toBeVisible();
+      await page.locator("[data-hold='parent']").dispatchEvent("pointerdown");
+      await expect(page.getByRole("heading", { name: "Parent corner" })).toBeVisible();
+      await expect(page.locator("[data-pattern-clip='aane-banthondu-aane-pattern']")).toHaveText("Not yet");
+      await expect(page.getByText(MISSING)).toHaveCount(0);
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await browser.close();
+    }
+
+    const heard = await chromium.launch();
+    const heardContext = await heard.newContext({
+      viewport: phone,
+      deviceScaleFactor: 2,
+      hasTouch: true,
+      isMobile: true,
+      baseURL: "http://127.0.0.1:4173",
+    });
+    await arm(heardContext);
     await heardContext.route("**/audio/*-pattern.*", async (route) => {
       const url = route.request().url();
       if (url.includes("-pattern.mp3")) {
@@ -923,36 +945,18 @@ test("copy the pattern on a small phone", async ({}, testInfo) => {
     try {
       await heardPage.goto("/?on=2026-11-16");
       await openRhymes(heardPage);
-      const probed = heardPage.waitForResponse((res) => res.url().includes("aane-banthondu-aane-pattern.mp3") && res.ok());
       await heardPage.getByRole("button", { name: "Play with the words" }).click();
+      const probed = heardPage.waitForResponse((res) => res.url().includes("aane-banthondu-aane-pattern.mp3") && res.ok());
+      await heardPage.getByRole("button", { name: "Clap & tap" }).click();
       await probed;
-      await expect(heardPage.locator("#patternNote")).toBeHidden();
-      await heardPage.evaluate(() => {
-        window.__patternSeen = [];
-        const row = document.querySelector(".pattern-row");
-        const note = () => {
-          const on = [...row.querySelectorAll(".pattern-step.is-on")].map((el) => el.dataset.patternStep);
-          window.__patternSeen.push(on);
-        };
-        new MutationObserver(note).observe(row, { attributes: true, subtree: true, attributeFilter: ["class"] });
-      });
-      await heardPage.getByRole("button", { name: "Play the pattern" }).click();
+      await expect(heardPage.getByText(MISSING)).toHaveCount(0);
       await expect.poll(() => heardPage.evaluate(() => {
         const audio = window.__patternAudio;
         return audio ? audio.currentTime : 0;
       })).toBeGreaterThan(0);
-      await expect.poll(() => heardPage.evaluate(() => {
-        const seen = window.__patternSeen || [];
-        const seq = [];
-        for (const list of seen) {
-          if (list.length > 1) return "overlap";
-          if (list.length === 1 && seq[seq.length - 1] !== list[0]) seq.push(list[0]);
-        }
-        return seq.join("");
-      }), { timeout: 8000 }).toBe("012");
+      await expect.poll(() => heardPage.evaluate(() => window.__handSounds)).toBeGreaterThanOrEqual(3);
       expect(await heardPage.evaluate(() => window.__speechCalls)).toBe(0);
       expect(await heardPage.evaluate(() => window.__gumCalls)).toBe(0);
-      await expect(heardPage.locator("#patternNote")).toBeHidden();
     } finally {
       await heard.close();
     }

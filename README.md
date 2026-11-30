@@ -32,7 +32,7 @@ Record the song, then drop the file into the `audio/` folder. Name it with the r
 
 Until that file is there, the page says “Amma hasn’t recorded this one yet.” The home page does not request a song until Play. Commit the file and push to `main` so the published page can play it. The two songs already in `audio/` are Aane and Ondu Eradu BaaleLe Haradu. The other five names in the table are still waiting.
 
-**Copy the pattern** uses one more clip, named `audio/<rhyme-id>-pattern.m4a`. The hands are clap, pat, and tap. Until that file is there, the hands still light up in order, and the card says “Amma hasn’t recorded this one yet.”
+**Clap & tap** is one pill under Play with the words. It opens three big hands, clap then pat then tap, with a soft wooden beat. An optional clip named `audio/<rhyme-id>-pattern.m4a` plays along when it is there. Until then, Samaya still hears the beat. The parent corner is where that recording shows as recorded or not yet.
 
 On **Sing**, the recording plays the two lines on the screen and pauses at the blank, if you add times. In `js/rhymes.js`, on that rhyme:
 

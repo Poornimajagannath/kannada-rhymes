@@ -677,69 +677,90 @@ button.hero:active { transform: scale(0.985); }
   overflow-wrap: anywhere;
 }
 
-.pattern-card { margin-top: 12px; }
-.pattern-card .note,
-.pattern-card .btn { margin-top: 12px; }
-.pattern-card .note {
-  padding: 0;
-  background: transparent;
-  color: var(--kumkum-deep);
+.clap-tap {
+  margin-top: 16px;
+  width: 100%;
+  min-height: 64px;
+  border-radius: 999px;
+  background: var(--kumkum);
+  color: var(--surface);
+  font-size: var(--text-md);
+  font-weight: 800;
+  box-shadow: var(--shadow-soft);
 }
 
-.pattern-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
+.clap-tap:active { transform: scale(0.97); }
+
+.hands-page { padding-bottom: 28px; }
+
+.hands-title {
+  display: block;
+  width: 100%;
+  margin: 8px 0 8px;
+  text-align: left;
+  font-size: var(--display);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: var(--ink);
 }
 
-.pattern-step {
+.hands {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.hand-step {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  min-width: 0;
-  min-height: 120px;
-  padding: 8px 2px;
-  border-radius: 20px;
-  background: var(--paper);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 800;
-  line-height: 1.1;
-  transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
-}
-
-.pattern-step svg {
+  justify-content: center;
+  gap: 6px;
   width: 100%;
-  height: auto;
-  max-width: 96px;
+  min-height: 168px;
+  padding: 16px 16px 14px;
+  border-radius: 32px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-soft);
+  transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
 }
 
-.pattern-label {
-  font-size: var(--text-sm);
+.hand-art {
+  width: min(100%, 280px);
+  display: flex;
+  justify-content: center;
+}
+
+.hand-art svg {
+  width: 100%;
+  height: 120px;
+}
+
+.hand-label {
+  font-size: var(--text-md);
   font-weight: 800;
   line-height: 1.1;
 }
 
-.pattern-skin { fill: currentColor; }
-.pattern-mark {
-  fill: none;
-  stroke: var(--kumkum);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-}
-.pattern-dot { fill: var(--kumkum); }
+.hand-spark { fill: var(--kumkum); }
 
-.pattern-step.is-on {
+.hand-step.is-on {
   background: var(--kumkum);
   color: var(--surface);
-  box-shadow: 0 0 0 4px var(--paper);
 }
-.pattern-step.is-on .pattern-mark { stroke: var(--paper); }
-.pattern-step.is-on .pattern-dot { fill: var(--paper); }
-.pattern-step:active { transform: scale(0.97); }
+
+.hand-step.is-on .hand-spark { fill: var(--paper); }
+
+.hand-art.is-bounce { animation: hand-pop 420ms var(--ease-out); }
+
+@keyframes hand-pop {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-12px) scale(1.06); }
+  100% { transform: translateY(0) scale(1); }
+}
 
 .play-top { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; }
 .mini-art {
@@ -889,14 +910,15 @@ button.hero:active { transform: scale(0.985); }
   .ring-fill { transition: none; }
   .is-holding .ring-fill { stroke-dashoffset: 100.53; }
   .hold-lg.is-holding .ring-fill { stroke-dashoffset: 339.29; }
-  .back, .btn, .door, .hold, .hold-lg, .thumb-btn, .rhyme-card, .clap, .twin, .wchip, .answer-chip, .hero, .linkish, .pattern-step {
+  .back, .btn, .door, .hold, .hold-lg, .thumb-btn, .rhyme-card, .clap, .twin, .wchip, .answer-chip, .hero, .linkish, .clap-tap, .hand-step {
     transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
   }
   .back:active, .btn:active, .door:active, .hold:active, .hold-lg:active, .thumb-btn:active,
   .rhyme-card:active, .clap:active, .twin:active, .wchip:active,
-  .answer-chip:active, .hero:active, .linkish:active, .pattern-step:active {
+  .answer-chip:active, .hero:active, .linkish:active, .clap-tap:active {
     transform: none;
   }
+  .hand-art.is-bounce { animation: none; }
 }
 
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }

@@ -17,6 +17,7 @@
     all: "week",
     gate: "home",
     parent: "home",
+    hands: "words",
   };
 
   const state = {
@@ -358,6 +359,10 @@
         <ul style="list-style:none;margin-top:6px">${rows}</ul>
       </section>
       <section class="card">
+        <p class="kicker">Hand patterns</p>
+        <ul style="list-style:none;margin-top:6px">${window.RHYMES.map((entry) => `<li class="clip"><b>${escapeHtml(entry.short)}</b><span class="tag" data-pattern-clip="${entry.id}-pattern"></span></li>`).join("")}</ul>
+      </section>
+      <section class="card">
         <p class="kicker">Her apps</p>
         <div class="apps">
           <p><strong>Rhymes.</strong> One song a week, words in English letters, some in Amma’s voice.</p>
@@ -395,115 +400,162 @@
     return item.pattern.filter((step) => PATTERN_HANDS.includes(step));
   }
 
+  function oneHand(flip) {
+    const turn = flip ? ` transform="translate(228 0) scale(-1 1)"` : "";
+    return `<g fill="currentColor"${turn}>
+      <rect x="18" y="18" width="22" height="62" rx="11"/>
+      <rect x="44" y="8" width="22" height="72" rx="11"/>
+      <rect x="70" y="16" width="22" height="64" rx="11"/>
+      <rect x="12" y="62" width="86" height="58" rx="28"/>
+      <rect x="86" y="78" width="30" height="22" rx="11" transform="rotate(-28 86 78)"/>
+    </g>`;
+  }
+
   function handSvg(kind) {
     if (kind === "clap") {
-      return `<svg viewBox="0 0 88 80" aria-hidden="true">
-        <g class="pattern-skin">
-          <g>
-            <rect x="6" y="16" width="7" height="24" rx="3.5"/>
-            <rect x="15" y="10" width="7" height="30" rx="3.5"/>
-            <rect x="24" y="14" width="7" height="26" rx="3.5"/>
-            <rect x="4" y="34" width="32" height="26" rx="12"/>
-            <rect x="30" y="42" width="14" height="8" rx="4" transform="rotate(-32 30 42)"/>
-          </g>
-          <g transform="translate(88 0) scale(-1 1)">
-            <rect x="6" y="16" width="7" height="24" rx="3.5"/>
-            <rect x="15" y="10" width="7" height="30" rx="3.5"/>
-            <rect x="24" y="14" width="7" height="26" rx="3.5"/>
-            <rect x="4" y="34" width="32" height="26" rx="12"/>
-            <rect x="30" y="42" width="14" height="8" rx="4" transform="rotate(-32 30 42)"/>
-          </g>
-        </g>
-        <g class="pattern-mark" fill="none">
-          <path d="M40 18v9"/>
-          <path d="M44 14v11"/>
-          <path d="M36 22v7"/>
-        </g>
-      </svg>`;
+      return `<svg viewBox="0 0 240 150" aria-hidden="true">${oneHand(false)}${oneHand(true)}<g class="hand-spark"><circle cx="112" cy="46" r="5"/><circle cx="120" cy="34" r="4"/><circle cx="128" cy="46" r="5"/></g></svg>`;
     }
     if (kind === "pat") {
-      return `<svg viewBox="0 0 80 80" aria-hidden="true">
-        <rect class="pattern-dot" x="8" y="64" width="64" height="9" rx="4.5"/>
-        <g class="pattern-skin">
-          <rect x="22" y="8" width="8" height="26" rx="4"/>
-          <rect x="32" y="4" width="8" height="30" rx="4"/>
-          <rect x="42" y="8" width="8" height="26" rx="4"/>
-          <rect x="52" y="12" width="8" height="22" rx="4"/>
-          <rect x="18" y="28" width="46" height="28" rx="13"/>
-          <rect x="6" y="36" width="14" height="18" rx="7"/>
-        </g>
-      </svg>`;
+      return `<svg viewBox="0 0 200 150" aria-hidden="true"><g fill="currentColor"><rect x="46" y="8" width="22" height="52" rx="11"/><rect x="72" y="4" width="22" height="56" rx="11"/><rect x="98" y="10" width="22" height="50" rx="11"/><rect x="124" y="16" width="20" height="44" rx="10"/><rect x="38" y="48" width="116" height="58" rx="28"/><rect x="22" y="62" width="26" height="34" rx="13"/></g><rect class="hand-spark" x="28" y="122" width="144" height="16" rx="8"/></svg>`;
     }
-    return `<svg viewBox="0 0 80 80" aria-hidden="true">
-      <circle class="pattern-dot" cx="49" cy="70" r="6"/>
-      <g class="pattern-skin">
-        <rect x="16" y="6" width="9" height="16" rx="4.5"/>
-        <rect x="27" y="4" width="9" height="18" rx="4.5"/>
-        <rect x="38" y="8" width="9" height="14" rx="4.5"/>
-        <rect x="12" y="20" width="44" height="24" rx="12"/>
-        <rect x="6" y="28" width="12" height="16" rx="6"/>
-        <rect x="42" y="38" width="14" height="26" rx="7"/>
-      </g>
-    </svg>`;
+    return `<svg viewBox="0 0 200 150" aria-hidden="true"><g fill="currentColor"><rect x="28" y="18" width="22" height="36" rx="11"/><rect x="54" y="12" width="22" height="42" rx="11"/><rect x="80" y="18" width="22" height="36" rx="11"/><rect x="24" y="42" width="90" height="48" rx="24"/><rect x="12" y="52" width="24" height="30" rx="12"/><rect x="96" y="58" width="26" height="58" rx="13"/></g><circle class="hand-spark" cx="128" cy="128" r="10"/></svg>`;
   }
 
-  function renderPattern(item) {
+  function renderHands(item, enter) {
     const steps = patternOf(item);
-    if (!steps.length) return "";
     const hands = steps.map((kind, index) => {
       const label = kind === "clap" ? "Clap" : kind === "pat" ? "Pat" : "Tap";
-      return `<button class="pattern-step" type="button" data-pattern-step="${index}">${handSvg(kind)}<span class="pattern-label">${label}</span></button>`;
+      return `<button class="hand-step" type="button" data-hand="${index}"><span class="hand-art">${handSvg(kind)}</span><span class="hand-label">${label}</span></button>`;
     }).join("");
-    return `<section class="card pattern-card" id="patternCard">
-      <h2>Copy the pattern</h2>
-      <p class="lede">Do what the hands do.</p>
-      <div class="pattern-row">${hands}</div>
-      <p class="note" id="patternNote" hidden>${MISSING}</p>
-      <button class="btn btn-kumkum" id="patternBtn" type="button" data-pattern aria-pressed="false">Play the pattern</button>
-    </section>`;
+    return `<section class="view${enter}"><div class="scroll-page hands-page">
+      ${backButton("Back")}
+      <button class="hands-title" type="button" data-replay>Clap & tap</button>
+      <div class="hands" id="hands">${hands}</div>
+    </div></section>`;
   }
 
-  function clearPatternHighlight() {
-    document.querySelectorAll(".pattern-step").forEach((el) => {
-      el.classList.remove("is-on");
-      el.removeAttribute("aria-current");
-    });
-  }
-
-  function highlightPattern(index) {
-    document.querySelectorAll(".pattern-step").forEach((el) => {
-      const on = Number(el.dataset.patternStep) === index;
-      el.classList.toggle("is-on", on);
-      if (on) el.setAttribute("aria-current", "step");
-      else el.removeAttribute("aria-current");
-    });
-  }
-
-  function paintPatternButton() {
-    const btn = document.getElementById("patternBtn");
-    if (!btn) return;
-    const on = state.patternOn;
-    btn.setAttribute("aria-pressed", on ? "true" : "false");
-    btn.textContent = on ? "Pause the pattern" : "Play the pattern";
-  }
+  let audioCtx = null;
 
   function cachedClip(id) {
     return Object.prototype.hasOwnProperty.call(audioCache, id) ? audioCache[id] : undefined;
   }
 
-  function paintPattern() {
-    const note = document.getElementById("patternNote");
-    if (!note) return;
-    const id = `${rhyme().id}-pattern`;
-    const known = cachedClip(id);
-    if (known === undefined) {
-      note.hidden = true;
-      findAudio(id).then(() => {
-        if (state.screen === "words") paintPattern();
-      });
-      return;
+  function ensureSound() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playHandSound(kind) {
+    const ctx = ensureSound();
+    window.__handSounds = (window.__handSounds || 0) + 1;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const seconds = kind === "tap" ? 0.07 : 0.14;
+    const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    const tone = ctx.createOscillator();
+    const toneGain = ctx.createGain();
+    tone.type = "sine";
+    if (kind === "clap") {
+      filter.type = "bandpass";
+      filter.frequency.value = 1200;
+      filter.Q.value = 0.8;
+      tone.frequency.value = 240;
+    } else if (kind === "pat") {
+      filter.type = "lowpass";
+      filter.frequency.value = 380;
+      tone.frequency.value = 150;
+    } else {
+      filter.type = "bandpass";
+      filter.frequency.value = 1800;
+      filter.Q.value = 1.2;
+      tone.frequency.value = 720;
     }
-    note.hidden = known !== null;
+    const peak = kind === "pat" ? 0.28 : kind === "tap" ? 0.2 : 0.34;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
+    toneGain.gain.setValueAtTime(0.0001, now);
+    toneGain.gain.exponentialRampToValueAtTime(kind === "pat" ? 0.18 : 0.1, now + 0.008);
+    toneGain.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    tone.connect(toneGain);
+    toneGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + seconds);
+    tone.start(now);
+    tone.stop(now + seconds);
+    if (kind === "clap") {
+      const again = ctx.createBufferSource();
+      again.buffer = buffer;
+      const againFilter = ctx.createBiquadFilter();
+      againFilter.type = "bandpass";
+      againFilter.frequency.value = 1600;
+      const againGain = ctx.createGain();
+      const hit = now + 0.07;
+      againGain.gain.setValueAtTime(0.0001, hit);
+      againGain.gain.exponentialRampToValueAtTime(0.2, hit + 0.004);
+      againGain.gain.exponentialRampToValueAtTime(0.0001, hit + 0.06);
+      again.connect(againFilter);
+      againFilter.connect(againGain);
+      againGain.connect(ctx.destination);
+      again.start(hit);
+      again.stop(hit + 0.06);
+    }
+  }
+
+  function clearPatternHighlight() {
+    document.querySelectorAll(".hand-step").forEach((el) => {
+      el.classList.remove("is-on");
+      el.removeAttribute("aria-current");
+    });
+  }
+
+  function popHand(index) {
+    const art = document.querySelector(`.hand-step[data-hand="${index}"] .hand-art`);
+    if (!art) return;
+    art.classList.remove("is-bounce");
+    void art.offsetWidth;
+    art.classList.add("is-bounce");
+  }
+
+  function highlightPattern(index, kind) {
+    document.querySelectorAll(".hand-step").forEach((el) => {
+      const on = Number(el.dataset.hand) === index;
+      el.classList.toggle("is-on", on);
+      if (on) el.setAttribute("aria-current", "step");
+      else el.removeAttribute("aria-current");
+    });
+    popHand(index);
+    playHandSound(kind);
+  }
+
+  function paintPatternClips() {
+    document.querySelectorAll("[data-pattern-clip]").forEach((el) => {
+      const id = el.dataset.patternClip;
+      const known = cachedClip(id);
+      if (known === undefined) {
+        findAudio(id).then(() => {
+          if (state.screen === "parent") paintPatternClips();
+        });
+        return;
+      }
+      const yes = !!known;
+      el.textContent = yes ? "Recorded" : "Not yet";
+      el.classList.toggle("yes", yes);
+      el.classList.toggle("no", !yes);
+    });
   }
 
   function haltPattern() {
@@ -512,21 +564,19 @@
     patternAudio.pause();
     state.patternOn = false;
     clearPatternHighlight();
-    paintPatternButton();
   }
 
-  function runCalm(token, count) {
+  function runPattern(token, steps) {
     let index = 0;
-    const beat = 700;
+    const beat = 760;
     const tick = () => {
-      if (token !== patternToken) return;
-      if (index >= count) {
+      if (token !== patternToken || state.screen !== "hands") return;
+      if (index >= steps.length) {
         state.patternOn = false;
         clearPatternHighlight();
-        paintPatternButton();
         return;
       }
-      highlightPattern(index);
+      highlightPattern(index, steps[index]);
       index += 1;
       patternTimer = window.setTimeout(tick, beat);
     };
@@ -545,51 +595,22 @@
     try { patternAudio.currentTime = 0; } catch (err) { /* metadata not ready yet */ }
   }
 
-  function watchPattern(token, count) {
-    const tick = () => {
-      if (token !== patternToken) return;
-      if (patternAudio.paused || patternAudio.ended) return;
-      const duration = patternAudio.duration;
-      if (Number.isFinite(duration) && duration > 0) {
-        const ratio = patternAudio.currentTime / duration;
-        const index = Math.min(count - 1, Math.floor(ratio >= 1 ? count - 1 : ratio * count));
-        highlightPattern(index);
-      }
-      patternTimer = window.setTimeout(tick, 60);
-    };
-    tick();
-  }
-
   async function startPattern() {
+    ensureSound();
     haltPattern();
     const token = patternToken;
-    const item = rhyme();
-    const steps = patternOf(item);
-    if (!steps.length || state.screen !== "words") return;
+    const steps = patternOf(rhyme());
+    if (!steps.length || state.screen !== "hands") return;
     state.patternOn = true;
-    paintPatternButton();
-    const clipId = `${item.id}-pattern`;
+    const clipId = `${rhyme().id}-pattern`;
     let url = cachedClip(clipId);
     if (url === undefined) url = await findAudio(clipId);
-    if (token !== patternToken || state.screen !== "words") return;
-    paintPattern();
-    if (!url) {
-      runCalm(token, steps.length);
-      return;
+    if (token !== patternToken || state.screen !== "hands") return;
+    if (url) {
+      primePattern(url);
+      patternAudio.play().catch(() => {});
     }
-    primePattern(url);
-    try {
-      await patternAudio.play();
-    } catch (err) {
-      if (token !== patternToken) return;
-      runCalm(token, steps.length);
-      return;
-    }
-    if (token !== patternToken) {
-      patternAudio.pause();
-      return;
-    }
-    watchPattern(token, steps.length);
+    runPattern(token, steps);
   }
 
   function renderWords(item, enter) {
@@ -609,7 +630,7 @@
       ${backButton("Back")}
       <h1>Play with the words</h1>
       <p class="aside">Noticing, not a quiz</p>
-      ${renderPattern(item)}
+      ${patternOf(item).length ? `<button class="clap-tap" type="button" data-go="hands">Clap & tap</button>` : ""}
       <section class="card" style="margin-top:12px">
         <div class="play-top"><div class="mini-art"><img src="${item.image}" alt=""></div><div><p class="hop">${escapeHtml(clap.say)}</p><p class="aside">${escapeHtml(clap.aside || "clap along")}</p></div></div>
         <div class="claps">${buttons}</div>
@@ -645,6 +666,7 @@
     parent: renderParent,
     lines: renderLines,
     words: renderWords,
+    hands: renderHands,
     story: renderStory,
   };
 
@@ -658,7 +680,7 @@
     views.innerHTML = (screens[state.screen] || renderHome)(item, enter);
     if (state.nav) views.scrollTop = 0;
     paintRecorded();
-    if (document.getElementById("patternNote")) paintPattern();
+    if (state.screen === "parent") paintPatternClips();
   }
 
   function go(screen, opts = {}) {
@@ -824,8 +846,7 @@
   });
 
   patternAudio.addEventListener("ended", () => {
-    if (!state.patternOn) return;
-    haltPattern();
+    patternAudio.pause();
   });
 
   document.addEventListener("click", (event) => {
@@ -837,6 +858,11 @@
       const from = state.screen;
       if (dest === "lines") go("lines", { keepAudio: true, from });
       else if (dest === "words" || dest === "story") go(dest, { from });
+      else if (dest === "hands") {
+        ensureSound();
+        go("hands");
+        startPattern();
+      }
       else if (dest === "sing" && from === "week") go("sing", { keepAudio: true });
       else go(dest);
     } else if (target.dataset.rhyme) setRhyme(target.dataset.rhyme);
@@ -849,10 +875,15 @@
       state.atBlank = false;
       state.chunk = next;
       go("sing", { keepAudio: true, quiet: true });
-    } else if (target.dataset.patternStep != null) startPattern();
-    else if (target.dataset.pattern != null) {
-      if (state.patternOn) haltPattern();
-      else startPattern();
+    } else if (target.dataset.hand != null) {
+      ensureSound();
+      const index = Number(target.dataset.hand);
+      const kind = patternOf(rhyme())[index];
+      popHand(index);
+      if (kind) playHandSound(kind);
+    } else if (target.dataset.replay != null) {
+      ensureSound();
+      startPattern();
     } else if (target.dataset.word) {
       state.clap = Number(target.dataset.word);
       go("words", { keepAudio: true, quiet: true, from: state.from });
