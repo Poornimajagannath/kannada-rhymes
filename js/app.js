@@ -8,6 +8,7 @@
   const SHIPPED = new Set([
     "aane-banthondu-aane",
     "ondu-eradu-baalele-haradu",
+    "chandamama-odi-baa",
   ]);
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 

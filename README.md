@@ -30,7 +30,7 @@ Record the song, then drop the file into the `audio/` folder. Name it with the r
 | Tarakka Bindige | `audio/tarakka-bindige.m4a` |
 | Achchachchu Belladachchu | `audio/achchachchu-belladachchu.m4a` |
 
-Until that file is there, the page says “Amma hasn’t recorded this one yet.” The home page does not request a song until Play. Commit the file and push to `main` so the published page can play it. The two songs already in `audio/` are Aane and Ondu Eradu BaaleLe Haradu. The other five names in the table are still waiting.
+Until that file is there, the page says “Amma hasn’t recorded this one yet.” The home page does not request a song until Play. Commit the file and push to `main` so the published page can play it. The three songs already in `audio/` are Aane, Ondu Eradu BaaleLe Haradu, and Chandamama Odi Baa. The other four names in the table are still waiting.
 
 **Clap & tap** is one pill under Play with the words. It opens three round pads in a row: a gold clap, a coral pat, and a teal tap, each with its own soft beat. An optional clip named `audio/<rhyme-id>-pattern.m4a` plays along when it is there. Until then, Samaya still hears the beat. The parent corner is where that recording shows as recorded or not yet.
 
